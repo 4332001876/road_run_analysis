@@ -1,0 +1,5 @@
+# 统一用 LF：test/build.test.js 会逐字节比对 dist 里的成品和当前源码打出来的结果，
+# 换行符被改成 CRLF 的话比对会失败。
+* text=auto eol=lf
+*.png binary
+*.zip binary

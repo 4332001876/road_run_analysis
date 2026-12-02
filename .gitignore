@@ -1,0 +1,15 @@
+# 手表导出的原始数据（zip / TCX）、解压结果、测试和调试产物，只留本机
+tmp/
+
+# 万一把导出包或轨迹文件放到了别处，也不进仓库（里面有 GPS 轨迹和心率）
+*.zip
+*.tcx
+*.fit
+*.gpx
+
+node_modules/
+
+# 系统和编辑器杂物
+Thumbs.db
+.DS_Store
+*.log

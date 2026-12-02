@@ -1,0 +1,3255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>路跑能力分析</title>
+<style>:root {
+  --fg: #111827;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --bg: #f9fafb;
+  --card: #fff;
+  --accent: #2563eb;
+  --bad: #dc2626;
+  font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.55; font-size: 15px; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+h3 { font-size: 15px; margin: 16px 0 4px; }
+small { color: var(--muted); }
+button {
+  font: inherit; padding: 4px 12px; border: 1px solid var(--accent); background: var(--accent); color: #fff;
+  border-radius: 6px; cursor: pointer;
+}
+button.secondary { background: #fff; color: var(--accent); }
+button.link { border: none; background: none; color: var(--accent); padding: 0 2px; font-size: 13px; }
+input, select { font: inherit; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; }
+input[type='number'] { width: 70px; }
+
+.landing { max-width: 820px; margin: 40px auto; padding: 0 16px; }
+.drop {
+  margin: 20px 0; padding: 32px; border: 2px dashed #93c5fd; border-radius: 12px; background: #eff6ff; text-align: center; cursor: pointer;
+}
+.progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.progress div { height: 100%; background: var(--accent); }
+.error { color: var(--bad); }
+.note { background: #fef3c7; padding: 6px 12px; border-radius: 6px; }
+
+header.top {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center;
+  padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--line);
+}
+.settings { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; }
+.report { max-width: 1100px; margin: 0 auto; padding: 12px 20px 60px; }
+.report section, .landing section.about { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
+.muted { color: var(--muted); font-size: 13px; }
+.faint { color: #9ca3af; }
+
+.cards, .layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.card, .layers > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; }
+.card b, .layers b { font-size: 22px; }
+.card span, .layers span { font-size: 13px; color: var(--muted); }
+
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.big { font-size: 17px; font-weight: 600; }
+td.bad { color: var(--bad); }
+tr.caveat td.big { color: var(--muted); }
+small.warn { color: #b45309; }
+table.pred { margin: 12px 0 6px; }
+.grid-table th, .grid-table td { text-align: center; }
+.grid-table tr.sep th, .grid-table tr.sep td { border-top: 2px solid var(--line); }
+table.pb td { line-height: 1.9; }
+.effort { display: inline-block; margin-right: 18px; }
+.chip { background: #f3f4f6; border-radius: 10px; padding: 1px 8px; font-size: 13px; }
+.scroll { max-height: 520px; overflow: auto; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover { background: #f3f4f6; }
+tr.active { background: #dbeafe; }
+
+svg.chart { display: block; margin: 4px 0 8px; overflow: visible; }
+.chart-wrap { margin: 8px 0; }
+.chart-wrap .legend { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--muted); }
+.chart-wrap .legend span { display: inline-flex; align-items: center; gap: 4px; }
+svg.chart .grid line { stroke: #f0f0f0; }
+svg.chart .axis text, svg.chart .legend text { font-size: 11px; fill: var(--muted); }
+svg.chart .unit { font-size: 11px; fill: var(--muted); }
+svg.chart .band { opacity: 0.12; }
+svg.chart .dot.clickable { cursor: pointer; }
+svg.chart .dot.soft { opacity: 0.7; }
+svg.chart .dot.clickable:hover { stroke: #000; stroke-width: 2; }
+.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px; }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 8px 16px; }
+.facts { margin: 6px 0; padding-left: 20px; }
+.detail { border: 1px solid #bfdbfe; background: #f8fbff; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+
+details summary { cursor: pointer; list-style: revert; }
+details summary h2 { display: inline; }
+.refs { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>(function () {
+'use strict';
+const __defs = {};
+const __cache = {};
+function __req(id) {
+  if (__cache[id]) return __cache[id];
+  const exports = (__cache[id] = {});
+  __defs[id](exports);
+  return exports;
+}
+// ---- core/zip.js ----
+__defs["core/zip.js"] = function (exports) {
+// 读 zip：只解析中央目录，按需解压单个条目。只支持“存储”和“deflate”两种方式（手表导出用的就是这两种）。
+// 解压用 DecompressionStream('deflate-raw')，浏览器和 Node 18+ 都有，所以这一层也能在 Node 里测。
+
+const SIG_EOCD = 0x06054b50;
+const SIG_CEN = 0x02014b50;
+const SIG_LOC = 0x04034b50;
+
+function findEocd(view) {
+  const min = Math.max(0, view.byteLength - 65557);
+  for (let i = view.byteLength - 22; i >= min; i--) if (view.getUint32(i, true) === SIG_EOCD) return i;
+  return -1;
+}
+
+const utf8 = new TextDecoder('utf-8');
+// 不带 UTF-8 标志的文件名多半是 GBK（Windows 中文系统打的包）；解不了就按 latin1 显示
+let gbk = null;
+try {
+  gbk = new TextDecoder('gbk');
+} catch {
+  gbk = null;
+}
+
+function decodeName(bytes, isUtf8) {
+  if (isUtf8 || !gbk) return utf8.decode(bytes);
+  if (bytes.every((b) => b < 0x80)) return utf8.decode(bytes);
+  return gbk.decode(bytes);
+}
+
+/**
+ * 列出 zip 里的文件。buf 为 ArrayBuffer / Uint8Array。
+ * 返回 [{ name, size, compressedSize, method, offset }]（不含目录）。格式不对时抛错。
+ */
+function listZip(buf) {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const eocd = findEocd(view);
+  if (eocd < 0) throw new Error('不是 zip 文件（找不到目录结尾）');
+  const count = view.getUint16(eocd + 10, true);
+  let p = view.getUint32(eocd + 16, true);
+  if (count === 0xffff || p === 0xffffffff) throw new Error('不支持 zip64');
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    if (view.getUint32(p, true) !== SIG_CEN) throw new Error('zip 目录损坏');
+    const flags = view.getUint16(p + 8, true);
+    const method = view.getUint16(p + 10, true);
+    const compressedSize = view.getUint32(p + 20, true);
+    const size = view.getUint32(p + 24, true);
+    const nameLen = view.getUint16(p + 28, true);
+    const extraLen = view.getUint16(p + 30, true);
+    const commentLen = view.getUint16(p + 32, true);
+    const offset = view.getUint32(p + 42, true);
+    const name = decodeName(bytes.subarray(p + 46, p + 46 + nameLen), (flags & 0x800) !== 0);
+    if (!name.endsWith('/')) out.push({ name, size, compressedSize, method, offset, encrypted: (flags & 1) !== 0 });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+/** 解压一个条目，返回 Uint8Array。 */
+async function readZipEntry(buf, entry) {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (entry.encrypted) throw new Error(`${entry.name}：加密的条目不支持`);
+  const p = entry.offset;
+  if (view.getUint32(p, true) !== SIG_LOC) throw new Error(`${entry.name}：本地文件头损坏`);
+  const start = p + 30 + view.getUint16(p + 26, true) + view.getUint16(p + 28, true);
+  const data = bytes.subarray(start, start + entry.compressedSize);
+  if (entry.method === 0) return data.slice();
+  if (entry.method !== 8) throw new Error(`${entry.name}：不支持的压缩方式 ${entry.method}`);
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** 解压并按 UTF-8 解码成文本。 */
+async function readZipText(buf, entry) {
+  return utf8.decode(await readZipEntry(buf, entry));
+}
+
+exports.listZip = listZip;
+exports.readZipEntry = readZipEntry;
+exports.readZipText = readZipText;
+
+};
+// ---- core/tcx.js ----
+__defs["core/tcx.js"] = function (exports) {
+// TCX（Garmin TrainingCenterDatabase v2，高驰导出的也是这个格式）→ 列式的活动数据。
+//
+// 不用 DOMParser：一是 Node 里没有，核心逻辑要能脱离浏览器测；二是单个文件能到 10 MB，
+// 顺着字符串扫一遍比建 DOM 树省得多。只认 TCX 实际会出现的那几种写法，不是通用 XML 解析器。
+
+const NUM = (s) => {
+  if (s === undefined || s === null) return NaN;
+  if (s.trim() === '') return NaN; // 导出文件里有空标签；Number('') 是 0，不能当成读数
+  const v = Number(s);
+  return Number.isFinite(v) ? v : NaN;
+};
+
+/** 取 <tag>文本</tag>（允许 tag 带命名空间前缀），找不到返回 undefined。只取第一次出现。 */
+function tagText(xml, tag, from = 0, to = xml.length) {
+  const re = new RegExp(`<(?:\\w+:)?${tag}(?:\\s[^>]*)?>([^<]*)</(?:\\w+:)?${tag}>`, 'g');
+  re.lastIndex = from;
+  const m = re.exec(xml);
+  if (!m || m.index >= to) return undefined;
+  return m[1].trim();
+}
+
+/** 取 <tag><Value>数</Value></tag> 里的数。 */
+function valueTag(xml, tag) {
+  const m = xml.match(new RegExp(`<${tag}>\\s*<Value>([^<]*)</Value>`));
+  return m ? NUM(m[1]) : NaN;
+}
+
+function parseTime(s) {
+  if (!s) return NaN;
+  const ms = Date.parse(s);
+  return Number.isFinite(ms) ? ms : NaN;
+}
+
+function parseLapHeader(head, startAttr) {
+  return {
+    startMs: parseTime(startAttr),
+    totalTimeS: NUM(tagText(head, 'TotalTimeSeconds')),
+    distanceM: NUM(tagText(head, 'DistanceMeters')),
+    intensity: tagText(head, 'Intensity') || '',
+    trigger: tagText(head, 'TriggerMethod') || '',
+    avgHr: valueTag(head, 'AverageHeartRateBpm'),
+    maxHr: valueTag(head, 'MaximumHeartRateBpm'),
+    calories: NUM(tagText(head, 'Calories')),
+  };
+}
+
+const TP_RE = /<Trackpoint>([\s\S]*?)<\/Trackpoint>/g;
+const F_TIME = /<Time>([^<]+)<\/Time>/;
+const F_LAT = /<LatitudeDegrees>([^<]+)<\/LatitudeDegrees>/;
+const F_LON = /<LongitudeDegrees>([^<]+)<\/LongitudeDegrees>/;
+const F_ALT = /<AltitudeMeters>([^<]+)<\/AltitudeMeters>/;
+const F_DIST = /<DistanceMeters>([^<]+)<\/DistanceMeters>/;
+const F_HR = /<HeartRateBpm[^>]*>\s*<Value>([^<]+)<\/Value>/;
+const F_CAD = /<Cadence>([^<]+)<\/Cadence>/;
+const F_RUNCAD = /<(?:\w+:)?RunCadence>([^<]+)<\/(?:\w+:)?RunCadence>/;
+const F_SPEED = /<(?:\w+:)?Speed>([^<]+)<\/(?:\w+:)?Speed>/;
+const F_WATTS = /<(?:\w+:)?Watts>([^<]+)<\/(?:\w+:)?Watts>/;
+
+const pick = (re, s) => {
+  const m = re.exec(s);
+  return m ? NUM(m[1]) : NaN;
+};
+
+/**
+ * 解析一段 TCX 文本，返回其中的全部活动（高驰一个文件一个活动，但格式允许多个）。
+ *
+ * 每个活动：
+ *   sport      Activity 的 Sport 属性（Running / Biking / Other …）
+ *   startMs    开始时刻（UTC 毫秒，取自 <Id>，可能是坏的，清洗后以轨迹点为准）
+ *   creator    设备名
+ *   laps       [{ startMs, totalTimeS, distanceM, intensity, trigger, avgHr, maxHr, firstIndex, count }]
+ *   n          轨迹点数
+ *   ms         Float64Array 每个点的时刻（UTC 毫秒），原样，没修过，坏的是 NaN
+ *   lat/lon/alt/dist/hr/cad/speed/watts  Float32Array（lat/lon 是 Float64Array），缺的填 NaN
+ */
+function parseTcx(xml) {
+  const activities = [];
+  const actRe = /<Activity\b([^>]*)>([\s\S]*?)<\/Activity>/g;
+  let am;
+  while ((am = actRe.exec(xml))) {
+    const attrs = am[1];
+    const body = am[2];
+    const sport = (attrs.match(/Sport="([^"]*)"/) || [])[1] || '';
+    const idText = tagText(body, 'Id', 0, body.indexOf('<Lap') >= 0 ? body.indexOf('<Lap') : body.length);
+    const creatorBlock = body.match(/<Creator\b[^>]*>([\s\S]*?)<\/Creator>/);
+    const creator = creatorBlock ? tagText(creatorBlock[1], 'Name') || '' : '';
+
+    const cols = { t: [], lat: [], lon: [], alt: [], dist: [], hr: [], cad: [], speed: [], watts: [] };
+    const laps = [];
+    const lapRe = /<Lap\b([^>]*)>([\s\S]*?)<\/Lap>/g;
+    let lm;
+    while ((lm = lapRe.exec(body))) {
+      const lapBody = lm[2];
+      const trackAt = lapBody.indexOf('<Track>');
+      const head = trackAt >= 0 ? lapBody.slice(0, trackAt) : lapBody;
+      const lap = parseLapHeader(head, (lm[1].match(/StartTime="([^"]*)"/) || [])[1]);
+      lap.firstIndex = cols.t.length;
+      TP_RE.lastIndex = 0;
+      let tm;
+      while ((tm = TP_RE.exec(lapBody))) {
+        const p = tm[1];
+        const tmatch = F_TIME.exec(p);
+        // 时间戳坏掉的点也留着（记成 NaN），别的字段多半还是好的，时间由 clean.js 按前后点补
+        const ms = tmatch ? parseTime(tmatch[1]) : NaN;
+        cols.t.push(ms);
+        cols.lat.push(pick(F_LAT, p));
+        cols.lon.push(pick(F_LON, p));
+        cols.alt.push(pick(F_ALT, p));
+        cols.dist.push(pick(F_DIST, p));
+        cols.hr.push(pick(F_HR, p));
+        let cad = pick(F_RUNCAD, p);
+        if (Number.isNaN(cad)) cad = pick(F_CAD, p);
+        cols.cad.push(cad);
+        cols.speed.push(pick(F_SPEED, p));
+        cols.watts.push(pick(F_WATTS, p));
+      }
+      lap.count = cols.t.length - lap.firstIndex;
+      laps.push(lap);
+    }
+
+    const n = cols.t.length;
+    let startMs = parseTime(idText);
+    if (!Number.isFinite(startMs)) startMs = laps.length && Number.isFinite(laps[0].startMs) ? laps[0].startMs : n ? cols.t[0] : NaN;
+    activities.push({
+      sport,
+      startMs,
+      creator,
+      laps,
+      n,
+      ms: Float64Array.from(cols.t),
+      lat: Float64Array.from(cols.lat),
+      lon: Float64Array.from(cols.lon),
+      alt: Float32Array.from(cols.alt),
+      dist: Float32Array.from(cols.dist),
+      hr: Float32Array.from(cols.hr),
+      cad: Float32Array.from(cols.cad),
+      speed: Float32Array.from(cols.speed),
+      watts: Float32Array.from(cols.watts),
+    });
+  }
+  return activities;
+}
+
+exports.parseTcx = parseTcx;
+
+};
+// ---- core/clean.js ----
+__defs["core/clean.js"] = function (exports) {
+// 清洗：把 parseTcx 给的原始轨迹点修成一条每秒一个值的干净序列。
+//
+// 高驰批量导出的 TCX 里，每个字段都有约 0.5% 的点是坏的：掉数字（157→15）、空标签、
+// 别的字段的值串进来（纬度里出现经度）、时间戳跳到另一次活动的时刻。坏点基本是孤立的，
+// 前后一两个点都正常，所以这里全部靠“和邻居对不对得上”来判断，不靠取值范围。
+
+/** 最长不减子序列，返回入选的下标（升序）。NaN 不参与。 */
+function longestNonDecreasing(x) {
+  const n = x.length;
+  const tails = []; // tails[k] = 长度为 k+1 的子序列末尾元素的下标
+  const prev = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    const v = x[i];
+    if (!Number.isFinite(v)) continue;
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (x[tails[mid]] <= v) lo = mid + 1;
+      else hi = mid;
+    }
+    prev[i] = lo > 0 ? tails[lo - 1] : -1;
+    tails[lo] = i;
+  }
+  const out = [];
+  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) out.push(i);
+  return out.reverse();
+}
+
+/**
+ * 修时间轴。真实的时间戳是不减的，坏点要么倒退要么跳到很远的将来然后又回来，
+ * 所以最长不减子序列里的点就是可信的；其余的按下标在前后可信点之间插值。
+ * 返回 { sec: Float64Array（相对第一个可信点的秒数）, startMs, bad: 坏点数 }。
+ */
+function repairTimes(ms) {
+  const n = ms.length;
+  let keep = longestNonDecreasing(ms);
+  // 序列末尾的坏点如果是往将来跳的，会混进不减子序列。真实记录里不会有超过 6 小时的停顿，
+  // 遇到就从那里切开，只留点数多的一边。
+  const MAX_GAP_MS = 6 * 3600e3;
+  for (;;) {
+    let cut = -1;
+    for (let k = 1; k < keep.length; k++) {
+      if (ms[keep[k]] - ms[keep[k - 1]] > MAX_GAP_MS) {
+        cut = k;
+        break;
+      }
+    }
+    if (cut < 0) break;
+    keep = cut >= keep.length - cut ? keep.slice(0, cut) : keep.slice(cut);
+  }
+  // 开头（或末尾、停顿中间）的坏点，时间戳碰巧不违反“不减”，也会混进来，凭空多出几十分钟。
+  // 真实的记录是一段一段连续的点；和前后都隔着半分钟以上、自己又不到 5 个点的小段，当成坏点。
+  const MIN_RUN = 5;
+  const runs = [];
+  for (let k = 0; k < keep.length; k++) {
+    const far = k > 0 && ms[keep[k]] - ms[keep[k - 1]] > 30e3 + (keep[k] - keep[k - 1]) * 2000;
+    if (k === 0 || far) runs.push([]);
+    runs[runs.length - 1].push(keep[k]);
+  }
+  if (runs.some((r) => r.length >= MIN_RUN)) keep = runs.filter((r) => r.length >= MIN_RUN).flat();
+  const sec = new Float64Array(n).fill(NaN);
+  if (!keep.length) return { sec, startMs: NaN, bad: n };
+  const startMs = ms[keep[0]];
+  for (const i of keep) sec[i] = (ms[i] - startMs) / 1000;
+  // 不可信的点：按下标在两侧可信点之间线性插值；两头的按每点 1 秒外推
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    if (Number.isFinite(sec[i])) continue;
+    while (k < keep.length && keep[k] < i) k++;
+    const a = k > 0 ? keep[k - 1] : -1;
+    const b = k < keep.length ? keep[k] : -1;
+    if (a >= 0 && b >= 0) {
+      const span = sec[b] - sec[a];
+      // 可信点之间隔着一段停顿时，坏点紧跟前一个点，不往停顿里摊
+      const step = Math.min(1, span / (b - a));
+      sec[i] = Math.min(sec[b], sec[a] + (i - a) * step);
+    } else if (a >= 0) sec[i] = sec[a] + (i - a);
+    else sec[i] = sec[b] - (b - i);
+  }
+  const first = sec[0];
+  if (first !== 0) for (let i = 0; i < n; i++) sec[i] -= first;
+  return { sec, startMs: startMs + first * 1000, bad: n - keep.length };
+}
+
+/**
+ * 去毛刺：某个点和它前后各 half 个点的中位数差得比 tol 还多，就当它是坏的，置成 NaN。
+ * 单调变化的序列里中间那个点自己就是中位数，所以正常的升降不会被误伤，只打局部的尖刺。
+ * 超出 [min, max] 的直接算坏点。返回坏点数，原地修改 x。
+ */
+function despike(x, { half = 3, tol, min = -Infinity, max = Infinity }) {
+  const n = x.length;
+  const src = Float64Array.from(x);
+  const win = [];
+  let bad = 0;
+  for (let i = 0; i < n; i++) {
+    const v = src[i];
+    if (!Number.isFinite(v)) continue;
+    if (v < min || v > max) {
+      x[i] = NaN;
+      bad++;
+      continue;
+    }
+    win.length = 0;
+    for (let j = Math.max(0, i - half); j <= Math.min(n - 1, i + half); j++) {
+      const w = src[j];
+      if (Number.isFinite(w) && w >= min && w <= max) win.push(w);
+    }
+    if (win.length < 3) continue;
+    win.sort((p, q) => p - q);
+    const med = win.length % 2 ? win[(win.length - 1) / 2] : (win[win.length / 2 - 1] + win[win.length / 2]) / 2;
+    if (Math.abs(v - med) > tol) {
+      x[i] = NaN;
+      bad++;
+    }
+  }
+  return bad;
+}
+
+/**
+ * 把不等间隔的 (sec, value) 落到每秒一格上。相邻两个有效点相隔不超过 maxGap 秒时线性插值，
+ * 超过就留 NaN（hold=true 时用前值填，给累计距离用：手表暂停期间距离不变）。
+ */
+function toGrid(sec, x, n, { maxGap = 10, hold = false } = {}) {
+  const out = new Float32Array(n).fill(NaN);
+  let pi = -1;
+  for (let i = 0; i < sec.length; i++) {
+    const v = x[i];
+    if (!Number.isFinite(v)) continue;
+    const s = sec[i];
+    if (pi >= 0) {
+      const s0 = sec[pi];
+      const v0 = x[pi];
+      const gap = s - s0;
+      if (gap > 0) {
+        const from = Math.max(0, Math.ceil(s0));
+        const to = Math.min(n - 1, Math.floor(s));
+        if (gap <= maxGap) for (let g = from; g <= to; g++) out[g] = v0 + ((v - v0) * (g - s0)) / gap;
+        else if (hold) for (let g = from; g < to; g++) out[g] = v0;
+      }
+    }
+    const g = Math.round(s);
+    if (g >= 0 && g < n) out[g] = v;
+    pi = i;
+  }
+  return out;
+}
+
+/**
+ * 修累计距离。真实值不减，所以和时间一样用最长不减子序列挑可信点；坏点在这个文件里常常
+ * 一连好几个（前跳到 4574、又跳回 1044），中位数窗口挡不住，必须用全局的办法。
+ * 然后再查相邻可信点之间的“速度”：超过 maxSpeed 的那一步不可能是跑出来的，丢掉后面那个点重查。
+ * 坏点原地改成 NaN，返回坏点数。
+ */
+function repairDistance(dist, sec, { maxSpeed = 12, slack = 15 } = {}) {
+  const n = dist.length;
+  for (let i = 0; i < n; i++) if (!(dist[i] >= 0 && dist[i] < 1e6)) dist[i] = NaN;
+  const keep = longestNonDecreasing(dist);
+  const ok = new Uint8Array(n);
+  for (const i of keep) ok[i] = 1;
+  // 前跳的坏点后面若跟着更大的坏点，也可能混进子序列；按速度上限往前扫一遍剔掉
+  let last = -1;
+  for (let i = 0; i < n; i++) {
+    if (!ok[i]) continue;
+    if (last >= 0 && dist[i] - dist[last] > maxSpeed * Math.max(1, sec[i] - sec[last]) + slack) {
+      // 是 last 往前跳了还是 i 往前跳了？看 i 和后面几个可信点是否连得上
+      let j = i + 1;
+      while (j < n && !ok[j]) j++;
+      const iConsistent = j < n && dist[j] - dist[i] <= maxSpeed * Math.max(1, sec[j] - sec[i]) + slack && dist[j] >= dist[i];
+      if (!iConsistent || i === n - 1) {
+        ok[i] = 0;
+        continue;
+      }
+    }
+    last = i;
+  }
+  let bad = 0;
+  for (let i = 0; i < n; i++) {
+    if (!ok[i] && Number.isFinite(dist[i])) bad++;
+    if (!ok[i]) dist[i] = NaN;
+  }
+  return bad;
+}
+
+const MAX_SECONDS = 36 * 3600;
+
+/**
+ * 清洗一个活动。返回：
+ *   ok         false 表示没法用（点太少、时间轴修不出来）
+ *   startMs    第一个轨迹点的时刻
+ *   n          总秒数（含中途停表的时间）
+ *   hr/alt/cad Float32Array[n]，没有读数的秒是 NaN
+ *   dist       Float32Array[n]，累计米数，不减，全程有值
+ *   rec        Uint8Array[n]，这一秒手表是否在记录（停表期间为 0）
+ *   laps       [{ startS, endS }]
+ *   gpsFrac    有经纬度的点占比
+ *   repairs    各字段修掉的坏点数
+ */
+function cleanActivity(raw) {
+  const fail = (why) => ({ ok: false, why, sport: raw.sport, startMs: raw.startMs, n: 0 });
+  if (raw.n < 30) return fail('轨迹点太少');
+  const time = repairTimes(raw.ms);
+  if (!Number.isFinite(time.startMs)) return fail('时间轴无法恢复');
+  const sec = time.sec;
+  const n = Math.round(sec[raw.n - 1]) + 1;
+  if (n < 30 || n > MAX_SECONDS) return fail('时长不合理');
+
+  const repairs = { time: time.bad };
+  const hrRaw = Float64Array.from(raw.hr);
+  repairs.hr = despike(hrRaw, { tol: 12, min: 35, max: 225 });
+  const altRaw = Float64Array.from(raw.alt);
+  repairs.alt = despike(altRaw, { tol: 8, min: -200, max: 6000 });
+  const cadRaw = Float64Array.from(raw.cad);
+  // 上限放到 260：多数设备记单脚步数（88），也有直接记双脚的（176），换算在 form.js 里做
+  repairs.cad = despike(cadRaw, { tol: 20, min: 0, max: 260 });
+
+  const distRaw = Float64Array.from(raw.dist);
+  repairs.dist = repairDistance(distRaw, sec);
+
+  const dist = toGrid(sec, distRaw, n, { maxGap: 10, hold: true });
+  // 两头和个别空洞补齐，让 dist 全程可用
+  let last = 0;
+  for (let i = 0; i < n; i++) {
+    if (Number.isFinite(dist[i])) last = Math.max(last, dist[i]);
+    dist[i] = last;
+  }
+
+  // 手表是否在记录：某一秒前后 3 秒内有原始点就算
+  const rec = new Uint8Array(n);
+  for (let i = 0; i < raw.n; i++) {
+    const g = Math.round(sec[i]);
+    for (let k = Math.max(0, g - 2); k <= Math.min(n - 1, g + 2); k++) rec[k] = 1;
+  }
+
+  let gps = 0;
+  for (let i = 0; i < raw.n; i++) if (Number.isFinite(raw.lat[i]) && Number.isFinite(raw.lon[i])) gps++;
+
+  const laps = [];
+  for (const lap of raw.laps) {
+    if (!lap.count) continue;
+    const startS = Math.round(sec[lap.firstIndex]);
+    const endS = Math.round(sec[lap.firstIndex + lap.count - 1]);
+    if (endS > startS) laps.push({ startS, endS });
+  }
+
+  return {
+    ok: true,
+    sport: raw.sport,
+    startMs: time.startMs,
+    n,
+    points: raw.n,
+    hr: toGrid(sec, hrRaw, n, { maxGap: 10 }),
+    alt: toGrid(sec, altRaw, n, { maxGap: 30 }),
+    cad: toGrid(sec, cadRaw, n, { maxGap: 5 }),
+    dist,
+    rec,
+    laps,
+    gpsFrac: gps / raw.n,
+    repairs,
+  };
+}
+
+exports.longestNonDecreasing = longestNonDecreasing;
+exports.repairTimes = repairTimes;
+exports.despike = despike;
+exports.toGrid = toGrid;
+exports.repairDistance = repairDistance;
+exports.cleanActivity = cleanActivity;
+
+};
+// ---- core/features.js ----
+__defs["core/features.js"] = function (exports) {
+// 从清洗后的每秒序列算出分析要用的量：速度、坡度、等效平地速度、爬升，以及活动级的概况。
+
+/** Minetti 等 (2002) 跑步能量消耗，J/(kg·m)，i 为坡度（升高/水平距离，小数）。 */
+function minettiCost(i) {
+  return 155.4 * i ** 5 - 30.4 * i ** 4 - 43.3 * i ** 3 + 46.3 * i ** 2 + 19.5 * i + 3.6;
+}
+
+const FLAT_COST = minettiCost(0);
+// 多项式系数是这篇文章被广泛引用的拟合式，凭记忆写的，没有对照原文核对；路跑坡度很小，影响有限。
+// 它在下坡 -20% 左右能量最省（约平地的一半），实际在路上跑时省不了那么多（步幅、制动），
+// 这里把下坡的收益封顶在平地成本的 80%。
+const MIN_COST_RATIO = 0.8;
+const MAX_GRADE = 0.3;
+
+/** 坡度 i 下实际速度相当于平地的倍数。 */
+function gradeFactor(i) {
+  if (!Number.isFinite(i)) return 1;
+  const g = Math.max(-MAX_GRADE, Math.min(MAX_GRADE, i));
+  return Math.max(MIN_COST_RATIO, minettiCost(g) / FLAT_COST);
+}
+
+/**
+ * 每秒速度（m/s），用前后 half 秒的距离差，停表的秒是 NaN。
+ * 高驰导出的累计距离是整数米，1 秒差分噪声有 ±1 m/s，所以必须拉开窗口。
+ */
+function speedSeries(c, half = 5) {
+  const { n, dist, rec } = c;
+  const v = new Float32Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    if (!rec[i]) continue;
+    let a = Math.max(0, i - half);
+    let b = Math.min(n - 1, i + half);
+    while (a < i && !rec[a]) a++;
+    while (b > i && !rec[b]) b--;
+    if (b - a < 2) continue;
+    v[i] = (dist[b] - dist[a]) / (b - a);
+  }
+  return v;
+}
+
+/** 平滑海拔：先补洞，再做 ±half 秒滑动平均。 */
+function smoothAltitude(alt, half = 10) {
+  const n = alt.length;
+  const filled = new Float64Array(n);
+  let last = NaN;
+  for (let i = 0; i < n; i++) {
+    if (Number.isFinite(alt[i])) last = alt[i];
+    filled[i] = last;
+  }
+  let first = NaN;
+  for (let i = n - 1; i >= 0; i--) {
+    if (Number.isFinite(alt[i])) first = alt[i];
+    if (!Number.isFinite(filled[i])) filled[i] = first;
+  }
+  if (!Number.isFinite(filled[0])) return new Float32Array(n).fill(NaN);
+  const pre = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + filled[i];
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - half);
+    const b = Math.min(n - 1, i + half);
+    out[i] = (pre[b + 1] - pre[a]) / (b - a + 1);
+  }
+  return out;
+}
+
+/** 坡度：前后各取到水平距离至少 minRun 米的两点，用平滑海拔差 / 距离差。 */
+function gradeSeries(c, altS, minRun = 25) {
+  const { n, dist } = c;
+  const g = new Float32Array(n).fill(0);
+  if (!Number.isFinite(altS[0])) return g;
+  let a = 0;
+  let b = 0;
+  for (let i = 0; i < n; i++) {
+    while (a < i && dist[i] - dist[a + 1] >= minRun / 2) a++;
+    if (b < i) b = i;
+    while (b < n - 1 && dist[b] - dist[i] < minRun / 2) b++;
+    const run = dist[b] - dist[a];
+    if (run >= minRun * 0.8) g[i] = Math.max(-MAX_GRADE, Math.min(MAX_GRADE, (altS[b] - altS[a]) / run));
+  }
+  return g;
+}
+
+/** 带回滞的累计爬升/下降（米）。 */
+function climb(altS, hysteresis = 3) {
+  let up = 0;
+  let down = 0;
+  let ref = NaN;
+  for (const h of altS) {
+    if (!Number.isFinite(h)) continue;
+    if (!Number.isFinite(ref)) {
+      ref = h;
+      continue;
+    }
+    if (h - ref >= hysteresis) {
+      up += h - ref;
+      ref = h;
+    } else if (ref - h >= hysteresis) {
+      down += ref - h;
+      ref = h;
+    }
+  }
+  return { up, down };
+}
+
+function median(arr) {
+  const a = arr.filter(Number.isFinite).sort((x, y) => x - y);
+  if (!a.length) return NaN;
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+/** 跑动的判据：速度不低于这个值（m/s，约 8:20/km）。 */
+const RUN_SPEED = 2.0;
+
+/**
+ * 给清洗后的活动补上分析序列和概况，原地挂在 c 上并返回 c：
+ *   v       实际速度   g  坡度   veq  等效平地速度   altS  平滑海拔
+ *   summary { distance, recS, movingS, runS, up, down, upPerKm, cadRun, cadScale, vRun, hrRun, gpsFrac }
+ */
+function addFeatures(c) {
+  const v = speedSeries(c);
+  const altS = smoothAltitude(c.alt);
+  const g = gradeSeries(c, altS);
+  const veq = new Float32Array(c.n).fill(NaN);
+  for (let i = 0; i < c.n; i++) if (Number.isFinite(v[i])) veq[i] = v[i] * gradeFactor(g[i]);
+  c.v = v;
+  c.altS = altS;
+  c.g = g;
+  c.veq = veq;
+
+  let recS = 0;
+  let movingS = 0;
+  let runS = 0;
+  const cadRun = [];
+  const vRun = [];
+  const hrRun = [];
+  for (let i = 0; i < c.n; i++) {
+    if (!c.rec[i]) continue;
+    recS++;
+    if (v[i] > 0.5) movingS++;
+    if (veq[i] >= RUN_SPEED) {
+      runS++;
+      if (i % 5 === 0) {
+        cadRun.push(c.cad[i]);
+        vRun.push(v[i]);
+        hrRun.push(c.hr[i]);
+      }
+    }
+  }
+  const { up, down } = climb(altS);
+  const distance = c.dist[c.n - 1];
+  c.summary = {
+    distance,
+    recS,
+    movingS,
+    runS,
+    up,
+    down,
+    upPerKm: distance > 100 ? up / (distance / 1000) : 0,
+    cadRun: median(cadRun),
+    // 步频读数乘几才是每分钟步数：高驰（和 Garmin）的 TCX 记单脚步数（88），也有设备直接记双脚（176）
+    cadScale: median(cadRun) < 120 ? 2 : 1,
+    vRun: median(vRun),
+    hrRun: median(hrRun),
+    gpsFrac: c.gpsFrac,
+  };
+  return c;
+}
+
+/**
+ * 路跑 / 越野 / 其它 的判别。只有 road 进入心率-配速和成绩分析。
+ * 阈值是按这份数据定的（见 README “活动分类”）：
+ *   - 无 GPS（跑步机/室内）：距离来自加速度计，配速不可靠
+ *   - 越野/爬山：每公里爬升 > 20 m
+ *   - 非跑步（走路、徒步）：跑动时的步频中位数 < 140 步/分，或跑动时间不到记录时间的 30%
+ */
+function classify(c) {
+  const s = c.summary;
+  if (c.sport && c.sport !== 'Running') return { kind: 'other', why: `运动类型 ${c.sport}` };
+  if (s.distance < 1000 || s.runS < 300) return { kind: 'other', why: '太短' };
+  if (s.gpsFrac < 0.5) return { kind: 'indoor', why: `GPS 点只占 ${Math.round(s.gpsFrac * 100)}%` };
+  if (s.upPerKm > 20) return { kind: 'trail', why: `每公里爬升 ${Math.round(s.upPerKm)} m` };
+  if (Number.isFinite(s.cadRun) && s.cadRun * s.cadScale < 140) return { kind: 'other', why: `跑动步频 ${Math.round(s.cadRun * s.cadScale)} 步/分` };
+  // 间歇课站着休息，跑动占比只有一半左右，不能因此排除；低于 30% 的才是走路为主
+  if (s.runS < 0.3 * s.recS) return { kind: 'other', why: `跑动时间只占 ${Math.round((s.runS / s.recS) * 100)}%` };
+  return { kind: 'road', why: '' };
+}
+
+exports.minettiCost = minettiCost;
+exports.gradeFactor = gradeFactor;
+exports.speedSeries = speedSeries;
+exports.smoothAltitude = smoothAltitude;
+exports.gradeSeries = gradeSeries;
+exports.climb = climb;
+exports.RUN_SPEED = RUN_SPEED;
+exports.addFeatures = addFeatures;
+exports.classify = classify;
+
+};
+// ---- core/load.js ----
+__defs["core/load.js"] = function (exports) {
+// 从 TCX 文本到可分析的活动列表：解析 → 清洗 → 特征 → 分类。
+
+const { parseTcx } = __req("core/tcx.js");
+const { cleanActivity } = __req("core/clean.js");
+const { addFeatures, classify } = __req("core/features.js");
+
+/**
+ * 处理一个 TCX 文件，返回活动数组（通常一个）。每个活动：
+ *   { id, file, ok, why, kind, kindWhy, startMs, n, ...清洗后的序列和特征 }
+ * 解析失败的文件返回 [{ ok: false, why }]。
+ */
+function loadTcx(file, text) {
+  let raws;
+  try {
+    raws = parseTcx(text);
+  } catch (e) {
+    return [{ id: file, file, ok: false, why: `解析失败：${e.message}` }];
+  }
+  if (!raws.length) return [{ id: file, file, ok: false, why: '文件里没有活动' }];
+  return raws.map((raw, k) => {
+    const id = raws.length > 1 ? `${file}#${k}` : file;
+    const c = cleanActivity(raw);
+    c.id = id;
+    c.file = file;
+    if (!c.ok) return c;
+    addFeatures(c);
+    const cls = classify(c);
+    c.kind = cls.kind;
+    c.kindWhy = cls.why;
+    return c;
+  });
+}
+
+/** 同一次跑步被导出两次（同一开始时刻、同一距离）时只留一个。按开始时间排序返回。 */
+function dedupe(acts) {
+  const seen = new Map();
+  for (const a of acts) {
+    if (!a.ok) continue;
+    const key = `${Math.round(a.startMs / 60e3)}|${Math.round(a.summary.distance / 50)}`;
+    if (!seen.has(key)) seen.set(key, a);
+  }
+  return [...seen.values()].sort((x, y) => x.startMs - y.startMs);
+}
+
+exports.loadTcx = loadTcx;
+exports.dedupe = dedupe;
+
+};
+// ---- core/files.js ----
+__defs["core/files.js"] = function (exports) {
+// 读入用户选的文件：高驰导出的 zip，或者一个/多个 TCX（也可以是整个文件夹）。
+// inputs 是类 File 对象：{ name, arrayBuffer() }。浏览器的 File 和 Node 的 File/Blob 都行。
+
+const { listZip, readZipText } = __req("core/zip.js");
+const { loadTcx, dedupe } = __req("core/load.js");
+
+const isTcx = (name) => /\.tcx$/i.test(name);
+const isZip = (name) => /\.zip$/i.test(name);
+const baseName = (name) => name.split(/[\\/]/).pop();
+
+/** 让出主线程，好让页面刷新进度。 */
+const yieldNow = () => new Promise((r) => setTimeout(r, 0));
+
+/**
+ * 载入全部输入，返回 { acts（已去重排序）, all（含失败的，原始顺序）, skipped（非 TCX 文件名） }。
+ * onProgress(done, total, name) 每处理一个 TCX 调用一次。
+ */
+async function loadInputs(inputs, onProgress = () => {}) {
+  const jobs = []; // { name, text: () => Promise<string> }
+  const skipped = [];
+  for (const f of inputs) {
+    if (isZip(f.name)) {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      for (const e of listZip(buf)) {
+        if (isTcx(e.name)) jobs.push({ name: baseName(e.name), text: () => readZipText(buf, e) });
+        else skipped.push(e.name);
+      }
+    } else if (isTcx(f.name)) {
+      jobs.push({ name: baseName(f.name), text: async () => new TextDecoder('utf-8').decode(await f.arrayBuffer()) });
+    } else skipped.push(f.name);
+  }
+  const all = [];
+  for (let i = 0; i < jobs.length; i++) {
+    const j = jobs[i];
+    let acts;
+    try {
+      acts = loadTcx(j.name, await j.text());
+    } catch (e) {
+      acts = [{ id: j.name, file: j.name, ok: false, why: `读取失败：${e.message}` }];
+    }
+    all.push(...acts);
+    onProgress(i + 1, jobs.length, j.name);
+    if (i % 4 === 3) await yieldNow();
+  }
+  return { acts: dedupe(all), all, skipped };
+}
+
+exports.loadInputs = loadInputs;
+
+};
+// ---- core/linalg.js ----
+__defs["core/linalg.js"] = function (exports) {
+// 小规模稠密线性代数：解对称正定方程组（正规方程），最多几十维。
+
+/** 解 A x = b，A 为 n×n 对称正定（行优先 Float64Array）。失败返回 null。不修改入参。 */
+function solveSPD(A, b, n) {
+  const L = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      let s = A[i * n + j];
+      for (let k = 0; k < j; k++) s -= L[i * n + k] * L[j * n + k];
+      if (i === j) {
+        if (!(s > 1e-12)) return null;
+        L[i * n + i] = Math.sqrt(s);
+      } else L[i * n + j] = s / L[j * n + j];
+    }
+  }
+  const y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = b[i];
+    for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k];
+    y[i] = s / L[i * n + i];
+  }
+  const x = new Float64Array(n);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = y[i];
+    for (let k = i + 1; k < n; k++) s -= L[k * n + i] * x[k];
+    x[i] = s / L[i * n + i];
+  }
+  return x;
+}
+
+/** 加权最小二乘直线 y = a + b x，返回 { a, b, n }；点不够返回 null。 */
+function fitLine(xs, ys, ws) {
+  let sw = 0;
+  let sx = 0;
+  let sy = 0;
+  let sxx = 0;
+  let sxy = 0;
+  let n = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const w = ws ? ws[i] : 1;
+    if (!(w > 0) || !Number.isFinite(xs[i]) || !Number.isFinite(ys[i])) continue;
+    n++;
+    sw += w;
+    sx += w * xs[i];
+    sy += w * ys[i];
+    sxx += w * xs[i] * xs[i];
+    sxy += w * xs[i] * ys[i];
+  }
+  const den = sw * sxx - sx * sx;
+  if (n < 2 || !(Math.abs(den) > 1e-12)) return null;
+  const b = (sw * sxy - sx * sy) / den;
+  return { a: (sy - b * sx) / sw, b, n };
+}
+
+exports.solveSPD = solveSPD;
+exports.fitLine = fitLine;
+
+};
+// ---- core/hrmodel.js ----
+__defs["core/hrmodel.js"] = function (exports) {
+// 心率动力学模型：把“某个心率能跑多快”从延迟、漂移和当天状态里剥出来。
+//
+// 稳态心率   HRss(t) = a + u_r + f(veq(t)) + d·T(t)
+//            f(v)    = b·(v − V0) + Σ_j c_j·max(0, v − κ_j)   分段线性，允许高速段变陡或变缓
+//            u_r     每次跑步一个偏移，吸收当天的气温、疲劳、佩戴等（带岭惩罚收向 0）
+//            veq     等效平地速度（m/s）
+//            T(t)    这次跑步已经跑了多少小时，d 就是心率漂移（bpm/h）
+// 实测心率   HR(t) 以时间常数 τ 一阶追赶 HRss：HR[k] = HR[k-1] + α·(HRss[k] − HR[k-1])，α = 1 − e^(−1/τ)
+//
+// 一阶滤波是线性的，所以给定 τ 时整个模型对 (a, b, c_j, d, u_r) 是线性的，可以直接解正规方程；
+// τ 在一个网格上搜，取损失最小的。只用连续跑动的片段，片段起点的心率取实测值，
+// 起步、间歇恢复后的心率上升过程正好用来确定 τ。
+
+const { solveSPD } = __req("core/linalg.js");
+const { RUN_SPEED } = __req("core/features.js");
+
+const TAU_GRID = [15, 20, 25, 30, 40, 50, 60, 75, 90, 120];
+/** 分段线性的折点（m/s）：约 5:33、4:46、4:10、3:42 每公里 */
+const KNOTS = [3.0, 3.5, 4.0, 4.5];
+const V0 = 3.0;
+
+const MIN_SEGMENT_S = 120;
+const SPEED_MAX = 7.5; // m/s，超过当作 GPS 跳点
+const HUBER_K = 6; // bpm
+
+/**
+ * 把一次路跑切成连续跑动的片段，返回模型要用的紧凑数据：
+ *   { id, startMs, segs: [{ v: Float32Array, hr: Float32Array, T: Float32Array }] }
+ * 片段在停表、心率缺失、速度低于 RUN_SPEED 超过 3 秒的地方断开。
+ */
+function runSegments(c, id) {
+  const segs = [];
+  let movingS = 0;
+  let start = -1;
+  let slow = 0;
+  const T = new Float32Array(c.n);
+  const flush = (end) => {
+    if (start >= 0 && end - start >= MIN_SEGMENT_S) {
+      const len = end - start;
+      const v = new Float32Array(len);
+      const hr = new Float32Array(len);
+      const tt = new Float32Array(len);
+      for (let k = 0; k < len; k++) {
+        const i = start + k;
+        v[k] = Number.isFinite(c.veq[i]) ? Math.min(SPEED_MAX, Math.max(RUN_SPEED * 0.7, c.veq[i])) : RUN_SPEED;
+        hr[k] = c.hr[i];
+        tt[k] = T[i];
+      }
+      segs.push({ start, v, hr, T: tt });
+    }
+    start = -1;
+    slow = 0;
+  };
+  for (let i = 0; i < c.n; i++) {
+    const running = c.rec[i] && c.veq[i] >= RUN_SPEED && c.veq[i] < SPEED_MAX;
+    if (running) movingS++;
+    T[i] = movingS / 3600;
+    const usable = c.rec[i] && Number.isFinite(c.hr[i]) && Number.isFinite(c.veq[i]);
+    if (!usable) {
+      flush(i);
+      continue;
+    }
+    if (!running) {
+      slow++;
+      if (slow > 3) {
+        flush(i - slow + 1);
+        continue;
+      }
+    } else slow = 0;
+    if (start < 0 && running) start = i;
+  }
+  flush(c.n - slow);
+  return { id, startMs: c.startMs, segs };
+}
+
+/** 速度基函数：[v − V0, max(0, v − κ_1), …] */
+function basis(v, knots, out) {
+  out[0] = v - V0;
+  for (let j = 0; j < knots.length; j++) out[j + 1] = v > knots[j] ? v - knots[j] : 0;
+  return out;
+}
+
+/**
+ * 对一次跑步在给定 τ 下逐样本给出回归列（全部经过同一个一阶滤波）：
+ *   y = HR − HR0·q^k           去掉初值衰减后的目标，q = 1 − α
+ *   x = [E, F(φ_0), …, F(φ_m), F(T)]，E = 1 − q^k
+ * 回调 each(y, x, segIndex, k, hr)。x 是复用的数组，回调里不要留着它。
+ */
+function forEachRow(run, tau, knots, each) {
+  const alpha = 1 - Math.exp(-1 / tau);
+  const q = 1 - alpha;
+  const m = knots.length + 1;
+  const phi = new Float64Array(m);
+  const f = new Float64Array(m);
+  const x = new Float64Array(m + 2);
+  for (let s = 0; s < run.segs.length; s++) {
+    const { v, hr, T } = run.segs[s];
+    let hr0 = 0;
+    let cnt = 0;
+    for (let k = 0; k < Math.min(5, hr.length); k++) (hr0 += hr[k]), cnt++;
+    hr0 /= cnt;
+    let qk = 1;
+    f.fill(0);
+    let ft = 0;
+    for (let k = 0; k < v.length; k++) {
+      qk *= q;
+      basis(v[k], knots, phi);
+      for (let j = 0; j < m; j++) f[j] += alpha * (phi[j] - f[j]);
+      ft += alpha * (T[k] - ft);
+      x[0] = 1 - qk;
+      for (let j = 0; j < m; j++) x[1 + j] = f[j];
+      x[m + 1] = ft;
+      each(hr[k] - hr0 * qk, x, s, k, hr[k]);
+    }
+  }
+}
+
+/**
+ * 拟合一个时期。runs 为 runSegments 的结果，weights 为对应的权重（按日期远近给）。
+ * 选项：
+ *   lambda     u_r 的岭惩罚，单位相当于“多少个样本”。默认 600（约 10 分钟数据）
+ *   knotRidge  折点系数 c_j 的岭惩罚（样本数），防止数据少的高速段乱弯。默认 2000
+ *   knots      折点；传 [] 就是纯线性
+ *   taus       τ 搜索网格
+ *   robust     Huber 重加权的轮数
+ *   prior      { beta: [a, b, c_1..c_m, d], strength: [...] } 把这几个全局参数收向 beta，
+ *              strength 的单位也是样本数（乘以平均权重）
+ * 返回 { tau, a, b, c: [], knots, d, u: Map(id→u_r), rmse, samples, runs, vRange } 或 null。
+ */
+function fitHrModel(runs, weights, opts = {}) {
+  const lambda = opts.lambda ?? 600;
+  const knotRidge = opts.knotRidge ?? 2000;
+  const knots = opts.knots ?? KNOTS;
+  const taus = opts.taus ?? TAU_GRID;
+  const robustRounds = opts.robust ?? 2;
+  const prior = opts.prior ?? null;
+  const R = runs.length;
+  if (!R) return null;
+  const G = knots.length + 3; // [a, b, c_1..c_m, d]
+  const P = G + R;
+  let sumW = 0;
+  for (let r = 0; r < R; r++) if (weights[r] > 0) sumW += weights[r];
+  if (!(sumW > 0)) return null;
+  const meanW = sumW / R;
+
+  const predict = (beta, ur, x) => {
+    let p = beta[ur] * x[0];
+    for (let j = 0; j < G; j++) p += beta[j] * x[j];
+    return p;
+  };
+  const huber = (res) => {
+    const ar = Math.abs(res);
+    return ar <= HUBER_K ? 1 : HUBER_K / ar;
+  };
+
+  let best = null;
+  for (const tau of taus) {
+    let beta = null;
+    let samples = 0;
+    for (let round = 0; round <= robustRounds; round++) {
+      const A = new Float64Array(P * P);
+      const rhs = new Float64Array(P);
+      samples = 0;
+      const prev = beta;
+      for (let r = 0; r < R; r++) {
+        const wr = weights[r];
+        if (!(wr > 0)) continue;
+        const ur = G + r;
+        forEachRow(runs[r], tau, knots, (y, x) => {
+          if (!Number.isFinite(y)) return;
+          let w = wr;
+          if (prev) w *= huber(y - predict(prev, ur, x));
+          samples++;
+          for (let i = 0; i < G; i++) {
+            const wx = w * x[i];
+            for (let j = i; j < G; j++) A[i * P + j] += wx * x[j];
+            A[i * P + ur] += wx * x[0];
+            rhs[i] += wx * y;
+          }
+          A[ur * P + ur] += w * x[0] * x[0];
+          rhs[ur] += w * x[0] * y;
+        });
+        A[ur * P + ur] += lambda * wr;
+      }
+      for (let j = 0; j < knots.length; j++) A[(2 + j) * P + (2 + j)] += knotRidge * meanW;
+      if (prior) {
+        // 向全部数据的拟合结果收缩：数据少的时期不至于拟合出离谱的曲线
+        for (let j = 0; j < G; j++) {
+          const s = prior.strength[j] * meanW;
+          A[j * P + j] += s;
+          rhs[j] += s * prior.beta[j];
+        }
+      }
+      for (let i = 0; i < P; i++) for (let j = 0; j < i; j++) A[i * P + j] = A[j * P + i];
+      for (let i = 0; i < P; i++) if (A[i * P + i] === 0) A[i * P + i] = 1; // 权重为 0 的跑步
+      beta = solveSPD(A, rhs, P);
+      if (!beta) break;
+    }
+    if (!beta || !samples) continue;
+    // 用 Huber 损失比较不同 τ，免得几段光电心率失锁的数据左右 τ 的选择
+    let loss = 0;
+    let sse = 0;
+    let sw = 0;
+    for (let r = 0; r < R; r++) {
+      const wr = weights[r];
+      if (!(wr > 0)) continue;
+      const ur = G + r;
+      forEachRow(runs[r], tau, knots, (y, x) => {
+        if (!Number.isFinite(y)) return;
+        const res = y - predict(beta, ur, x);
+        const ar = Math.abs(res);
+        loss += wr * (ar <= HUBER_K ? 0.5 * res * res : HUBER_K * (ar - 0.5 * HUBER_K));
+        sse += wr * res * res;
+        sw += wr;
+      });
+    }
+    if (!best || loss < best.loss) best = { tau, beta, rmse: Math.sqrt(sse / sw), loss, samples };
+  }
+  if (!best) return null;
+  const { beta } = best;
+  const u = new Map();
+  for (let r = 0; r < R; r++) if (weights[r] > 0) u.set(runs[r].id, beta[G + r]);
+  return {
+    tau: best.tau,
+    a: beta[0],
+    b: beta[1],
+    c: Array.from(beta.slice(2, 2 + knots.length)),
+    knots: [...knots],
+    d: beta[G - 1],
+    u,
+    rmse: best.rmse,
+    samples: best.samples,
+    runs: u.size,
+    speedHist: speedHistogram(runs, weights),
+  };
+}
+
+/** 模型的全局参数向量 [a, b, c_1..c_m, d]，给 prior 用。 */
+function modelBeta(m) {
+  return [m.a, m.b, ...m.c, m.d];
+}
+
+/** 各速度档（0.25 m/s 一档）的加权秒数，用来判断模型在哪个速度范围有数据撑着。 */
+function speedHistogram(runs, weights) {
+  const h = new Map();
+  runs.forEach((run, r) => {
+    const w = weights[r];
+    if (!(w > 0)) return;
+    for (const s of run.segs) for (const v of s.v) {
+      const k = Math.floor(v * 4) / 4;
+      h.set(k, (h.get(k) || 0) + w);
+    }
+  });
+  return h;
+}
+
+/** 有至少 minS 秒（加权）数据支撑的速度范围 [lo, hi]。 */
+function supportedRange(m, minS = 300) {
+  const ks = [...m.speedHist.entries()].filter(([, s]) => s >= minS).map(([k]) => k);
+  if (!ks.length) return [NaN, NaN];
+  return [Math.min(...ks), Math.max(...ks) + 0.25];
+}
+
+/** 模型在速度 v 下的稳态心率（不含当天偏移），T 为已跑小时数。 */
+function hrAtSpeed(m, v, T = 0) {
+  let h = m.a + m.b * (v - V0) + m.d * T;
+  for (let j = 0; j < m.knots.length; j++) if (v > m.knots[j]) h += m.c[j] * (v - m.knots[j]);
+  return h;
+}
+
+/**
+ * 模型在心率 hr 下的稳态速度（m/s）。f 在 [lo, hi] 上不单调时取满足条件的最小速度；
+ * 范围内达不到这个心率返回 NaN。
+ */
+function speedAtHr(m, hr, T = 0, lo = 1.5, hi = 7) {
+  let prevV = lo;
+  let prevH = hrAtSpeed(m, lo, T);
+  if (prevH >= hr) return NaN;
+  for (let v = lo + 0.01; v <= hi + 1e-9; v += 0.01) {
+    const h = hrAtSpeed(m, v, T);
+    if (h >= hr) return prevV + ((hr - prevH) / (h - prevH)) * (v - prevV);
+    prevV = v;
+    prevH = h;
+  }
+  return NaN;
+}
+
+/**
+ * 用拟合好的模型重放一次跑步，返回 { u, hr: 每个片段的预测心率, fv: 每个片段滤波后的速度 }。
+ * u 不在模型里（这次跑步没参与拟合）时，用这次跑步自己的数据估一个偏移。
+ */
+function simulateRun(m, run) {
+  const G = m.knots.length + 3;
+  const beta = [m.a, m.b, ...m.c, m.d];
+  let ur = m.u.get(run.id);
+  if (ur === undefined) {
+    let num = 0;
+    let den = 0;
+    forEachRow(run, m.tau, m.knots, (y, x) => {
+      if (!Number.isFinite(y)) return;
+      let p = 0;
+      for (let j = 0; j < G; j++) p += beta[j] * x[j];
+      num += x[0] * (y - p);
+      den += x[0] * x[0];
+    });
+    ur = den > 0 ? num / den : 0;
+  }
+  const hr = run.segs.map((s) => new Float32Array(s.v.length));
+  const fv = run.segs.map((s) => new Float32Array(s.v.length));
+  const hr0s = run.segs.map((s) => {
+    let h = 0;
+    let n = 0;
+    for (let k = 0; k < Math.min(5, s.hr.length); k++) (h += s.hr[k]), n++;
+    return h / n;
+  });
+  forEachRow(run, m.tau, m.knots, (y, x, s, k) => {
+    let p = ur * x[0];
+    for (let j = 0; j < G; j++) p += beta[j] * x[j];
+    hr[s][k] = hr0s[s] * (1 - x[0]) + p;
+    fv[s][k] = x[1] + V0 * x[0];
+  });
+  return { u: ur, hr, fv };
+}
+
+exports.TAU_GRID = TAU_GRID;
+exports.KNOTS = KNOTS;
+exports.runSegments = runSegments;
+exports.fitHrModel = fitHrModel;
+exports.modelBeta = modelBeta;
+exports.supportedRange = supportedRange;
+exports.hrAtSpeed = hrAtSpeed;
+exports.speedAtHr = speedAtHr;
+exports.simulateRun = simulateRun;
+
+};
+// ---- core/perf.js ----
+__defs["core/perf.js"] = function (exports) {
+// 成绩相关：单次跑步里的最佳段落、Daniels VDOT、临界速度、Riegel、Tanda。
+
+const DISTANCES = [
+  { key: '1k', m: 1000, label: '1 km' },
+  { key: '1mi', m: 1609.344, label: '1 英里' },
+  { key: '3k', m: 3000, label: '3 km' },
+  { key: '5k', m: 5000, label: '5 km' },
+  { key: '10k', m: 10000, label: '10 km' },
+  { key: 'hm', m: 21097.5, label: '半马' },
+  { key: 'fm', m: 42195, label: '全马' },
+];
+
+/** 最佳段落要算的距离（米），比预测的多几个短的，给临界速度模型用。 */
+const EFFORT_DISTANCES = [400, 800, 1000, 1500, 1609.344, 2000, 3000, 5000, 10000, 15000, 21097.5, 42195];
+/** 最佳段落要算的时长（秒）。 */
+const EFFORT_DURATIONS = [60, 120, 180, 240, 300, 420, 600, 720, 900, 1200, 1800, 2400, 3600, 5400, 7200];
+
+function meanOf(arr, a, b) {
+  let s = 0;
+  let n = 0;
+  for (let i = a; i <= b; i++) if (Number.isFinite(arr[i])) (s += arr[i]), n++;
+  return n ? s / n : NaN;
+}
+
+/**
+ * 一次跑步里每个距离的最快用时、每个时长的最远距离。按钟表时间算（停表的时间也算在里面，
+ * 这样偏保守，但不会把间歇课里两段快跑拼成一段）。
+ * 返回 { byDistance: [{ m, timeS, startS, endS, avgHr, lastHr }], byDuration: [{ s, distM, startS, avgHr, lastHr }] }
+ * lastHr 是段落最后 20% 的平均心率，用来判断是不是全力。
+ */
+function bestEfforts(c) {
+  const { n, dist, hr } = c;
+  const total = dist[n - 1];
+  const byDistance = [];
+  for (const m of EFFORT_DISTANCES) {
+    if (m > total + 1) break;
+    let best = Infinity;
+    let bi = -1;
+    let bj = -1;
+    let i = 0;
+    for (let j = 0; j < n; j++) {
+      // 最短的窗口 [i, j]，使得 dist[j] − dist[i] ≥ m
+      while (i < j && dist[j] - dist[i + 1] >= m) i++;
+      if (dist[j] - dist[i] < m) continue;
+      // 线性插值出恰好跑满 m 的起点时刻，消除整秒取整
+      const over = dist[j] - dist[i] - m;
+      const step = i + 1 <= j ? dist[i + 1] - dist[i] : 0;
+      const t = j - i - (step > 0 ? Math.min(1, over / step) : 0);
+      if (t < best) {
+        best = t;
+        bi = i;
+        bj = j;
+      }
+    }
+    if (bi < 0) continue;
+    const tail = Math.max(bi, Math.round(bj - (bj - bi) * 0.2));
+    byDistance.push({ m, timeS: best, startS: bi, endS: bj, avgHr: meanOf(hr, bi, bj), lastHr: meanOf(hr, tail, bj) });
+  }
+  const byDuration = [];
+  for (const s of EFFORT_DURATIONS) {
+    if (s >= n) break;
+    let best = -1;
+    let bi = -1;
+    for (let i = 0; i + s < n; i++) {
+      const d = dist[i + s] - dist[i];
+      if (d > best) {
+        best = d;
+        bi = i;
+      }
+    }
+    if (bi < 0) continue;
+    const tail = Math.round(bi + s * 0.8);
+    byDuration.push({ s, distM: best, startS: bi, avgHr: meanOf(hr, bi, bi + s), lastHr: meanOf(hr, tail, bi + s) });
+  }
+  return { byDistance, byDuration };
+}
+
+// ---- Daniels & Gilbert (1979)，Daniels' Running Formula 里 VDOT 表的出处 ----
+
+/** 以速度 v（m/min）跑步的摄氧量，ml/kg/min。 */
+function vo2Cost(vMpm) {
+  return -4.6 + 0.182258 * vMpm + 0.000104 * vMpm * vMpm;
+}
+
+/** 能以 VO2max 的多大比例坚持 tMin 分钟。 */
+function vo2Fraction(tMin) {
+  return 0.8 + 0.1894393 * Math.exp(-0.012778 * tMin) + 0.2989558 * Math.exp(-0.1932605 * tMin);
+}
+
+/** 用 timeS 跑完 m 米对应的 VDOT。 */
+function vdotFromRace(m, timeS) {
+  const tMin = timeS / 60;
+  return vo2Cost(m / tMin) / vo2Fraction(tMin);
+}
+
+/** 给定 VDOT 跑 m 米的预测用时（秒），二分求解。 */
+function raceTimeFromVdot(vdot, m) {
+  let lo = m / 10; // 10 m/s，不可能更快
+  let hi = m / 0.5;
+  for (let k = 0; k < 80; k++) {
+    const mid = (lo + hi) / 2;
+    if (vdotFromRace(m, mid) > vdot) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** VDOT 对应的“VO2max 速度”（m/s）：vo2Cost(v) = VDOT。 */
+function vVdot(vdot) {
+  const a = 0.000104;
+  const b = 0.182258;
+  const c = -4.6 - vdot;
+  return (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a) / 60;
+}
+
+/** 速度 v（m/s）相当于 VDOT 的多少（vo2Cost(v)/VDOT）。 */
+function vdotFractionAtSpeed(vdot, v) {
+  return vo2Cost(v * 60) / vdot;
+}
+
+// ---- 临界速度（Hill 1925；Monod & Scherrer 1965 的跑步版本；Jones 等 2010 的综述） ----
+
+/**
+ * 对若干 (t, d) 做 d = D′ + CS·t 的最小二乘。点应来自 2–20 分钟的全力段落。
+ * 返回 { cs, dPrime, r2, n } 或 null。
+ */
+function fitCriticalSpeed(points) {
+  const n = points.length;
+  if (n < 2) return null;
+  let st = 0;
+  let sd = 0;
+  for (const p of points) (st += p.t), (sd += p.d);
+  const mt = st / n;
+  const md = sd / n;
+  let stt = 0;
+  let std = 0;
+  let sdd = 0;
+  for (const p of points) {
+    stt += (p.t - mt) ** 2;
+    std += (p.t - mt) * (p.d - md);
+    sdd += (p.d - md) ** 2;
+  }
+  if (!(stt > 0)) return null;
+  const cs = std / stt;
+  const dPrime = md - cs * mt;
+  const r2 = sdd > 0 ? (std * std) / (stt * sdd) : 1;
+  return { cs, dPrime, r2, n };
+}
+
+/** 临界速度模型下跑 m 米的用时。m 不超过 D′ 时模型不适用，返回 NaN。 */
+function csRaceTime(cs, dPrime, m) {
+  if (!(cs > 0) || m <= dPrime) return NaN;
+  return (m - dPrime) / cs;
+}
+
+// ---- Riegel (1981) ----
+
+function riegel(t1, d1, d2, k = 1.06) {
+  return t1 * (d2 / d1) ** k;
+}
+
+// ---- Tanda (2011)：用训练量和训练配速预测全马 ----
+
+/**
+ * Tanda G. Prediction of marathon performance time on the basis of training indices.
+ * J Hum Sport Exerc 2011;6(3):511–520。原文用比赛前 8 周的训练：
+ *   Pm (s/km) = 17.1 + 140.0·exp(−0.0053·K) + 0.55·P
+ *   K = 平均每周跑量（km），P = 全部训练的平均配速（s/km）
+ * 系数凭记忆写的，没有对照原文核对。原文样本是有系统训练的马拉松跑者（周跑量几十到上百公里），
+ * 周跑量远低于这个范围时只能当参考，analysis.js 里会给这种情况加提示。
+ */
+function tandaMarathon(weeklyKm, meanPaceSPerKm) {
+  const pm = 17.1 + 140.0 * Math.exp(-0.0053 * weeklyKm) + 0.55 * meanPaceSPerKm;
+  return pm * 42.195;
+}
+
+exports.DISTANCES = DISTANCES;
+exports.EFFORT_DISTANCES = EFFORT_DISTANCES;
+exports.EFFORT_DURATIONS = EFFORT_DURATIONS;
+exports.bestEfforts = bestEfforts;
+exports.vo2Cost = vo2Cost;
+exports.vo2Fraction = vo2Fraction;
+exports.vdotFromRace = vdotFromRace;
+exports.raceTimeFromVdot = raceTimeFromVdot;
+exports.vVdot = vVdot;
+exports.vdotFractionAtSpeed = vdotFractionAtSpeed;
+exports.fitCriticalSpeed = fitCriticalSpeed;
+exports.csRaceTime = csRaceTime;
+exports.riegel = riegel;
+exports.tandaMarathon = tandaMarathon;
+
+};
+// ---- core/analysis.js ----
+__defs["core/analysis.js"] = function (exports) {
+// 把各部分串起来：按日期滚动拟合心率模型，算有氧 / 实测 / 无氧 / 耐力几层指标，给出各距离预测。
+
+const { runSegments, fitHrModel, speedAtHr, hrAtSpeed, supportedRange, modelBeta, TAU_GRID, KNOTS } = __req("core/hrmodel.js");
+const { bestEfforts, vdotFromRace, raceTimeFromVdot, vo2Cost, tandaMarathon, fitCriticalSpeed, DISTANCES } = __req("core/perf.js");
+
+const DAY = 86400e3;
+
+/**
+ * 预测区间的基本宽度。严格逐次回测（每个目标只用它之前的数据）平均绝对误差约 5%，
+ * 见 README“回测”。各方法自己的上下限再在这个基础上放宽。
+ */
+const BAND = 0.05;
+
+const DEFAULTS = {
+  windowDays: 42, // 心率模型的时期长度
+  effortDays: 84, // “最近实测成绩”回看多久
+  volumeDays: 56, // 跑量、Tanda 用多久（原文 8 周）
+  stepDays: 7, // 时间线每隔几天算一次
+  calibrationQuantile: 0.5,
+  minRuns: 3, // 一个时期至少几次路跑
+  minRunHours: 1.5, // 一个时期至少多少小时跑动数据
+  hrRest: 55,
+  // 各时期参数向全部数据的拟合收缩的强度（样本数，约等于多少秒的跑动数据）：
+  // 截距 a 放得松，体能变化主要体现在它上面。斜率、折点、漂移收得紧（约 8 小时数据的分量）：
+  // 一次跑步大多只有一个速度，6 周窗口里斜率和当天偏移分不开，放开拟合时曲线形状会乱变
+  priorStrength: { a: 300, slope: 30000, drift: 30000 },
+  hrMax: NaN, // NaN 表示从数据估
+  tzOffsetMin: 480,
+};
+
+/** 本地日期字符串 YYYY-MM-DD。 */
+function localDay(ms, tzOffsetMin = DEFAULTS.tzOffsetMin) {
+  return new Date(ms + tzOffsetMin * 60e3).toISOString().slice(0, 10);
+}
+
+/** 30 秒滑动平均心率的最大值。 */
+function peakHr(c, win = 30) {
+  let best = NaN;
+  let s = 0;
+  let n = 0;
+  for (let i = 0; i < c.n; i++) {
+    const h = c.hr[i];
+    if (Number.isFinite(h)) (s += h), n++;
+    if (i >= win) {
+      const o = c.hr[i - win];
+      if (Number.isFinite(o)) (s -= o), n--;
+    }
+    if (n >= win * 0.8 && !(s / n <= best)) best = s / n;
+  }
+  return best;
+}
+
+/**
+ * 最大心率估计：各次路跑 30 秒心率峰值里的第 3 高。最高的一两个常是光电心率的尖峰。
+ */
+function estimateHrMax(roads) {
+  // 不能写 roads.map(peakHr)：map 会把下标当第二个参数（窗口长度）传进去
+  const peaks = roads.map((r) => peakHr(r)).filter(Number.isFinite).sort((a, b) => b - a);
+  if (!peaks.length) return NaN;
+  return Math.round(peaks[Math.min(2, peaks.length - 1)]);
+}
+
+/**
+ * Swain 等 (1994, 1997)：%HRR ≈ %VO2R。用心率模型在若干心率上的速度，反推 VO2max：
+ *   VO2max = 3.5 + (VO2(v) − 3.5) / ((HR − HRrest)/(HRmax − HRrest))
+ * VO2(v) 用 Daniels 的跑步耗氧式，所以得到的是“跑步的有效 VO2max”，和 VDOT 同一口径。
+ * 只在模型有数据支撑的速度范围内取心率，取中位数。
+ */
+function vdotFromHrModel(m, hrRest, hrMax) {
+  const [lo, hi] = supportedRange(m);
+  if (!Number.isFinite(lo)) return NaN;
+  const hLo = Math.max(hrAtSpeed(m, lo), hrRest + 0.6 * (hrMax - hrRest));
+  const hHi = Math.min(hrAtSpeed(m, hi), hrRest + 0.92 * (hrMax - hrRest));
+  const vals = [];
+  for (let h = Math.ceil(hLo); h <= hHi; h++) {
+    const v = speedAtHr(m, h, 0, lo, hi);
+    if (!Number.isFinite(v)) continue;
+    const frac = (h - hrRest) / (hrMax - hrRest);
+    vals.push(3.5 + (vo2Cost(v * 60) - 3.5) / frac);
+  }
+  if (!vals.length) return NaN;
+  vals.sort((a, b) => a - b);
+  return vals[vals.length >> 1];
+}
+
+/** 某次跑步按本地日期分到第几周（周一开始），给跑量统计用。 */
+function weekKey(ms, tz) {
+  const d = new Date(ms + tz * 60e3);
+  const dow = (d.getUTCDay() + 6) % 7;
+  return Math.floor((ms + tz * 60e3 - dow * DAY) / DAY / 7);
+}
+
+/** 训练量：截至 endMs 的 days 天内的路跑。 */
+function volume(roads, endMs, days) {
+  const from = endMs - days * DAY;
+  let km = 0;
+  let sec = 0;
+  let longest = 0;
+  let n = 0;
+  for (const r of roads) {
+    if (r.startMs <= from || r.startMs > endMs) continue;
+    const d = r.summary.distance / 1000;
+    km += d;
+    sec += r.summary.runS;
+    longest = Math.max(longest, d);
+    n++;
+  }
+  return { weeklyKm: (km / days) * 7, meanPaceS: km > 0 ? sec / km : NaN, longestKm: longest, runs: n, km };
+}
+
+/**
+ * 主分析。acts 为 load.js 产出的活动（已去重、按时间排序）。返回：
+ *   opts, hrMax, hrRest, roads, efforts, tau, timeline: [点], anchor, speedFactor
+ * 每个时间线点：
+ *   { endMs, day, ok, why, model, vdotHr, vdotAerobic, vdotPerf, perfEffort, vdotShort, cs,
+ *     volume, drift, predictions: { key: { time, lo, hi, method } } }
+ */
+function analyze(acts, userOpts = {}) {
+  const opts = { ...DEFAULTS, ...userOpts };
+  const roads = acts.filter((a) => a.ok && a.kind === 'road');
+  const hrMax = Number.isFinite(opts.hrMax) ? opts.hrMax : estimateHrMax(roads);
+  const hrRest = opts.hrRest;
+  const segs = roads.map((a) => runSegments(a, a.id));
+
+  // 最佳段落
+  const efforts = [];
+  roads.forEach((a) => {
+    const e = bestEfforts(a);
+    for (const b of e.byDistance) {
+      efforts.push({
+        id: a.id,
+        startMs: a.startMs,
+        day: localDay(a.startMs, opts.tzOffsetMin),
+        m: b.m,
+        timeS: b.timeS,
+        startS: b.startS,
+        avgHr: b.avgHr,
+        lastHr: b.lastHr,
+        vdot: vdotFromRace(b.m, b.timeS),
+      });
+    }
+    a.efforts = e;
+    a.decoupling = decoupling(a);
+  });
+  const excluded = new Set(opts.excludeEfforts || []);
+  const effortKey = (e) => `${e.id}|${e.m}`;
+  const usable = efforts.filter((e) => !excluded.has(effortKey(e)));
+
+  // τ 用全部数据定一次（各时期单独定很不稳，而且慢）
+  const all = fitHrModel(segs, segs.map(() => 1), { taus: TAU_GRID });
+  const tau = all ? all.tau : 60;
+  const ps = opts.priorStrength;
+  const prior = all ? { beta: modelBeta(all), strength: [ps.a, ps.slope, ...KNOTS.map(() => ps.slope), ps.drift] } : null;
+
+  const timeline = [];
+  if (roads.length) {
+    const first = roads[0].startMs;
+    const last = roads[roads.length - 1].startMs;
+    for (let end = first + opts.stepDays * DAY; end < last + opts.stepDays * DAY; end += opts.stepDays * DAY) {
+      timeline.push(evaluateAt(Math.min(end, last + 1), { roads, segs, usable, hrMax, hrRest, tau, prior, opts }));
+    }
+    if (timeline.length && timeline[timeline.length - 1].endMs < last + 1) {
+      timeline.push(evaluateAt(last + 1, { roads, segs, usable, hrMax, hrRest, tau, prior, opts }));
+    }
+  }
+
+  // 标定：训练里的段落都不超过真实能力，所以“实测 VDOT / 心率推算 VDOT”的上包络就是两者的换算系数
+  const anchor = calibrate(timeline, { q: opts.calibrationQuantile });
+  for (const p of timeline) finishPoint(p, anchor ? anchor.k : NaN);
+
+  return { opts, hrMax, hrRest, tau, roads, efforts, timeline, anchor, effortKey, overall: all };
+}
+
+/** 在 endMs 这一时刻（不含之后的数据）做一次评估。 */
+function evaluateAt(endMs, ctx) {
+  const { roads, segs, usable, hrMax, hrRest, tau, prior, opts } = ctx;
+  const from = endMs - opts.windowDays * DAY;
+  const weights = segs.map((s) => {
+    if (s.startMs > endMs || s.startMs <= from) return 0;
+    // 三角权重：越近越重，窗口最早一天 0.3
+    return 0.3 + 0.7 * ((s.startMs - from) / (endMs - from));
+  });
+  let runHours = 0;
+  let nRuns = 0;
+  segs.forEach((s, i) => {
+    if (!weights[i]) return;
+    nRuns++;
+    for (const g of s.segs) runHours += g.v.length / 3600;
+  });
+  const point = { endMs, day: localDay(endMs - 1, opts.tzOffsetMin), nRuns, runHours, ok: false };
+  point.volume = volume(roads, endMs, opts.volumeDays);
+
+  // 最近实测：effortDays 内 3 km 以上段落的最高 VDOT；1–2 km 段落单列（无氧/速度储备）
+  const recent = usable.filter((e) => e.startMs <= endMs && e.startMs > endMs - opts.effortDays * DAY);
+  const longE = recent.filter((e) => e.m >= 3000);
+  const shortE = recent.filter((e) => e.m >= 800 && e.m <= 2000);
+  point.perfEffort = longE.reduce((b, e) => (!b || e.vdot > b.vdot ? e : b), null);
+  point.vdotPerf = point.perfEffort ? point.perfEffort.vdot : NaN;
+  point.shortEffort = shortE.reduce((b, e) => (!b || e.vdot > b.vdot ? e : b), null);
+  point.vdotShort = point.shortEffort ? point.shortEffort.vdot : NaN;
+
+  // 临界速度：近期各时长的最远距离（2–20 分钟），取上包络
+  const env = new Map();
+  for (const r of roads) {
+    if (r.startMs > endMs || r.startMs <= endMs - opts.effortDays * DAY) continue;
+    for (const b of r.efforts.byDuration) {
+      if (b.s < 120 || b.s > 1200) continue;
+      if (!env.has(b.s) || env.get(b.s) < b.distM) env.set(b.s, b.distM);
+    }
+  }
+  const cs = fitCriticalSpeed([...env.entries()].map(([t, d]) => ({ t, d })));
+  point.cs = cs && cs.cs > 0 && cs.dPrime > 0 ? cs : null;
+
+  if (nRuns < opts.minRuns || runHours < opts.minRunHours) {
+    point.why = `数据不足：${nRuns} 次路跑，${runHours.toFixed(1)} 小时`;
+    return point;
+  }
+  const m = fitHrModel(segs, weights, { taus: [tau], prior });
+  if (!m) {
+    point.why = '拟合失败';
+    return point;
+  }
+  point.ok = true;
+  point.model = m;
+  point.drift = m.d;
+  point.vdotHr = vdotFromHrModel(m, hrRest, hrMax);
+  // 同一时期窗口内（不是 effortDays）的最佳段落，给标定用
+  const inWindow = longE.filter((e) => e.startMs > from);
+  point.windowEffort = inWindow.reduce((b, e) => (!b || e.vdot > b.vdot ? e : b), null);
+  return point;
+}
+
+/**
+ * 标定系数 k = 实测 VDOT / 心率推算 VDOT。心率推算依赖 HRmax、HRrest 和 Swain 的线性假设，
+ * 个人偏差可以有 ±10%，所以用实测段落来定一个系数。
+ *
+ * 训练里的段落一般不是全力，单个时期的比值偏低；而心率推算本身有 ±3 左右的噪声，取高百分位
+ * 会专挑心率推算偏低的时期，标定后整体偏乐观（回测里 75 百分位比中位数差）。
+ * 所以取数据充足的时期（≥ 6 次路跑、≥ 4 小时）里比值的中位数（q 可调）。
+ * beforeMs：只用这个时刻以前的时期（回测用，避免用到未来数据）。
+ * 返回 { k, n, points: [{ day, ratio, effort }] }，没有可用时期返回 null。
+ */
+function calibrate(timeline, { beforeMs = Infinity, q = 0.5 } = {}) {
+  const pts = [];
+  for (const p of timeline) {
+    if (p.endMs > beforeMs) continue;
+    if (!p.ok || p.nRuns < 6 || p.runHours < 4 || !p.windowEffort || !Number.isFinite(p.vdotHr)) continue;
+    pts.push({ day: p.day, ratio: p.windowEffort.vdot / p.vdotHr, effort: p.windowEffort, vdotHr: p.vdotHr });
+  }
+  if (!pts.length) return null;
+  const rs = pts.map((p) => p.ratio).sort((a, b) => a - b);
+  const pos = q * (rs.length - 1);
+  const k = rs[Math.floor(pos)] + (rs[Math.ceil(pos)] - rs[Math.floor(pos)]) * (pos - Math.floor(pos));
+  return { k, n: pts.length, points: pts };
+}
+/** 由耐力指标给出全马相对 Daniels 预测的放慢系数（≥1），以及 Tanda 预测。 */
+function enduranceFactor(vdot, vol) {
+  const daniels = raceTimeFromVdot(vdot, 42195);
+  if (!(vol.weeklyKm > 0) || !Number.isFinite(vol.meanPaceS)) return { factor: 1, tanda: NaN, daniels };
+  const tanda = tandaMarathon(vol.weeklyKm, vol.meanPaceS);
+  return { factor: Math.max(1, tanda / daniels), tanda, daniels };
+}
+
+/**
+ * 长距离预测的前提是练过相应的量。门槛是常见的训练经验值（不是文献结论）：
+ * 半马：周跑量 ≥ 20 km 且最长一次 ≥ 14 km；全马：周跑量 ≥ 40 km 且最长一次 ≥ 25 km。
+ * 不满足时返回一句提示，否则返回 ''。
+ */
+function volumeCaveat(key, vol) {
+  const need = { hm: [20, 14], fm: [40, 25] }[key];
+  if (!need) return '';
+  const short = [];
+  if (!(vol.weeklyKm >= need[0])) short.push(`周跑量 ${Math.round(vol.weeklyKm)} km`);
+  if (!(vol.longestKm >= need[1])) short.push(`最长一次 ${Math.round(vol.longestKm)} km`);
+  return short.length ? `近 8 周${short.join('、')}，不够支撑这个距离，只是理论值` : '';
+}
+
+function finishPoint(p, k) {
+  p.vdotAerobic = p.ok && Number.isFinite(k) ? p.vdotHr * k : NaN;
+  p.predictions = {};
+  // 心率模型没法拟合的时期（数据太少）不给预测：只剩几个月前的段落，说明不了现在
+  if (!p.ok) {
+    p.vdot = NaN;
+    return;
+  }
+  // 当前能力：标定后的有氧估计和近期实测取高者（实测是做到过的，是下限）
+  const candidates = [p.vdotAerobic, p.vdotPerf].filter(Number.isFinite);
+  p.vdot = candidates.length ? Math.max(...candidates) : NaN;
+  if (!Number.isFinite(p.vdot)) return;
+  const end = enduranceFactor(p.vdot, p.volume);
+  p.endurance = end;
+  // 速度储备：近期 1–2 km 最佳相对当前 VDOT 高多少（<1 不算，说明短距离没认真跑过）
+  const speedFactor = Number.isFinite(p.vdotShort) ? Math.max(1, p.vdotShort / p.vdot) : 1;
+  p.speedFactor = speedFactor;
+  const logFM = Math.log(42195 / 10000);
+  for (const d of DISTANCES) {
+    const base = raceTimeFromVdot(p.vdot, d.m);
+    let lo = base;
+    let hi = base;
+    let time = base;
+    let method = 'VDOT';
+    if (d.m > 10000) {
+      // 10 km 以上按距离的对数插值放慢，到全马时等于 Tanda / Daniels
+      const share = Math.min(1, Math.log(d.m / 10000) / logFM);
+      const slow = end.factor ** share;
+      hi = base * slow;
+      time = base * Math.sqrt(slow);
+      method = 'VDOT×耐力';
+    } else if (d.m < 5000 && speedFactor > 1) {
+      lo = raceTimeFromVdot(p.vdot * speedFactor, d.m);
+      time = Math.sqrt(lo * base);
+      method = 'VDOT×速度储备';
+    }
+    p.predictions[d.key] = { time, lo: Math.min(lo, time * (1 - BAND)), hi: Math.max(hi, time * (1 + BAND)), method, caveat: volumeCaveat(d.key, p.volume) };
+  }
+}
+
+/**
+ * 回测：挑出“像是全力”的段落（3 km 以上，VDOT 不低于前后 6 周内最高值的 98%），
+ * 用它之前的数据（时间线上它之前最近的一点、只用之前时期的标定）预测这个距离，和实际比。
+ * 返回 [{ effort, predicted, actual, errPct, day }]。
+ */
+function backtest(res, { q = res.opts.calibrationQuantile } = {}) {
+  const win = 42 * DAY;
+  const longE = res.efforts.filter((e) => e.m >= 3000 && e.m <= 21097.5 && [3000, 5000, 10000, 21097.5].includes(e.m));
+  const targets = longE.filter((e) => {
+    const near = longE.filter((o) => Math.abs(o.startMs - e.startMs) <= win);
+    const top = Math.max(...near.map((o) => o.vdot));
+    return e.vdot >= 0.98 * top;
+  });
+  const out = [];
+  for (const e of targets) {
+    // 只用目标之前的时间线点（含之前的标定），所以不会用到未来数据；但 HRmax 和 τ 用了全部数据，
+    // 更严格的逐次重算见 scripts/check_analysis.mjs walk=1
+    const before = res.timeline.filter((p) => p.endMs <= e.startMs);
+    const p = before[before.length - 1];
+    if (!p || !p.ok || e.startMs - p.endMs > 14 * DAY) continue;
+    const cal = calibrate(before, { q });
+    if (!cal) continue;
+    const copy = { ...p };
+    finishPoint(copy, cal.k);
+    const key = DISTANCES.find((d) => Math.abs(d.m - e.m) < 1)?.key;
+    const pred = key ? copy.predictions[key] : null;
+    if (!pred) continue;
+    out.push({ effort: e, day: e.day, predicted: pred.time, lo: pred.lo, hi: pred.hi, actual: e.timeS, errPct: (pred.time / e.timeS - 1) * 100, k: cal.k, vdot: copy.vdot, vdotAerobic: copy.vdotAerobic, vdotPerf: copy.vdotPerf });
+  }
+  return out;
+}
+
+/**
+ * 有氧解耦 Pa:HR（Friel）：稳定配速跑里，后半程“速度/心率”比前半程下降多少（%）。
+ * 低于 5% 一般认为有氧耐力够这个时长。只算：去掉前 10 分钟热身后连续跑动 ≥ 40 分钟，
+ * 且每分钟平均等效速度的变异系数 < 8%（间歇课、变速跑不算）。不满足返回 null。
+ * 返回 { pct, minutes, ef1, ef2 }。
+ */
+function decoupling(c, { warmupS = 600, minS = 2400, maxCv = 0.08 } = {}) {
+  const v = [];
+  const h = [];
+  for (let i = warmupS; i < c.n; i++) {
+    if (!c.rec[i] || !Number.isFinite(c.hr[i]) || !(c.veq[i] >= 2)) continue;
+    v.push(c.veq[i]);
+    h.push(c.hr[i]);
+  }
+  if (v.length < minS) return null;
+  const mins = [];
+  for (let k = 0; k + 60 <= v.length; k += 60) {
+    let s = 0;
+    for (let j = k; j < k + 60; j++) s += v[j];
+    mins.push(s / 60);
+  }
+  const mean = mins.reduce((a, b) => a + b, 0) / mins.length;
+  const sd = Math.sqrt(mins.reduce((a, b) => a + (b - mean) ** 2, 0) / mins.length);
+  if (sd / mean > maxCv) return null;
+  const half = v.length >> 1;
+  const avg = (arr, a, b) => {
+    let s = 0;
+    for (let i = a; i < b; i++) s += arr[i];
+    return s / (b - a);
+  };
+  const ef1 = avg(v, 0, half) / avg(h, 0, half);
+  const ef2 = avg(v, half, v.length) / avg(h, half, v.length);
+  return { pct: ((ef1 - ef2) / ef1) * 100, minutes: v.length / 60, ef1, ef2 };
+}
+exports.BAND = BAND;
+exports.DEFAULTS = DEFAULTS;
+exports.localDay = localDay;
+exports.peakHr = peakHr;
+exports.estimateHrMax = estimateHrMax;
+exports.vdotFromHrModel = vdotFromHrModel;
+exports.analyze = analyze;
+exports.evaluateAt = evaluateAt;
+exports.calibrate = calibrate;
+exports.volumeCaveat = volumeCaveat;
+exports.backtest = backtest;
+exports.decoupling = decoupling;
+
+};
+// ---- core/form.js ----
+__defs["core/form.js"] = function (exports) {
+// 步频与步幅。TCX 里和跑姿沾边的只有步频；加上速度可以算出步幅（速度 ÷ 步频）。
+// 触地时间、垂直振幅、左右平衡这些真正的跑姿指标不在 TCX 里，这里什么也说不了。
+//
+// 做法：把每次路跑切成 10 秒一块，只留“平路、在跑、步频读数正常”的块，然后看三件事：
+//   1) 步频、步幅随配速怎么变      2) 不同时期同配速下的步频      3) 跑久了以后同配速的步频掉不掉
+
+const { fitLine } = __req("core/linalg.js");
+
+const DAY = 86400e3;
+const BLOCK_S = 10;
+const FORM_LIMITS = { vMin: 2.2, vMax: 5.8, spmMin: 140, spmMax: 220, maxGrade: 0.03 };
+/** “跑久了”的门槛：可用的块加起来至少这么多分钟。 */
+const LATE_MIN_MINUTES = 50;
+
+function median(arr) {
+  const s = arr.filter(Number.isFinite).sort((x, y) => x - y);
+  if (!s.length) return NaN;
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+const mean = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : NaN);
+
+/**
+ * 这次活动的步频读数乘几才是“步/分”。高驰（和 Garmin）的 TCX 记的是单脚的步数（88），
+ * 也有设备直接记双脚（176）。判断在 features.js 里按跑动时的中位数做；没有步频读数返回 NaN。
+ */
+function cadenceFactor(c) {
+  const s = c.summary;
+  return s && Number.isFinite(s.cadRun) ? s.cadScale : NaN;
+}
+
+/**
+ * 把一次活动切成 10 秒的块，返回可用的块 [{ t（起始秒）, v（m/s）, spm（步/分）, hr }]。
+ * 一块里只要有一秒停表、太慢/太快、坡度超过 3%、步频读数不在 140–220 之间，整块不要。
+ */
+function cadenceBlocks(c) {
+  const out = [];
+  const f = cadenceFactor(c);
+  if (!Number.isFinite(f)) return out;
+  const L = FORM_LIMITS;
+  for (let i = 0; i + BLOCK_S <= c.n; i += BLOCK_S) {
+    let v = 0;
+    let s = 0;
+    let h = 0;
+    let hn = 0;
+    let ok = true;
+    for (let k = i; k < i + BLOCK_S; k++) {
+      const spm = c.cad[k] * f;
+      if (!c.rec[k] || !(c.v[k] >= L.vMin && c.v[k] <= L.vMax) || !(spm >= L.spmMin && spm <= L.spmMax) || Math.abs(c.g[k]) > L.maxGrade) {
+        ok = false;
+        break;
+      }
+      v += c.v[k];
+      s += spm;
+      if (Number.isFinite(c.hr[k])) (h += c.hr[k]), hn++;
+    }
+    if (ok) out.push({ t: i, v: v / BLOCK_S, spm: s / BLOCK_S, hr: hn ? h / hn : NaN });
+  }
+  return out;
+}
+
+/**
+ * 步频–配速曲线：按速度每 0.25 m/s 一档取中位数。数据不到 minBlocks 块的档不要。
+ * 返回 [{ v, spm, stride（米/步）, minutes }]，按速度从慢到快。
+ */
+function cadenceCurve(blocks, minBlocks = 30) {
+  const bins = new Map();
+  for (const b of blocks) {
+    const k = Math.floor(b.v * 4);
+    if (!bins.has(k)) bins.set(k, []);
+    bins.get(k).push(b);
+  }
+  return [...bins.entries()]
+    .sort((x, y) => x[0] - y[0])
+    .filter(([, bs]) => bs.length >= minBlocks)
+    .map(([, bs]) => {
+      const v = median(bs.map((b) => b.v));
+      const spm = median(bs.map((b) => b.spm));
+      return { v, spm, stride: (v * 60) / spm, minutes: (bs.length * BLOCK_S) / 60 };
+    });
+}
+
+/**
+ * 用来比“同配速”的两个速度档：慢跑档围着全部数据速度的 30 百分位，快跑档围着 90 百分位，各 ±6%。
+ * 两档挨得太近（一直一个配速）时没有快跑档。数据太少返回 null。
+ */
+function paceBands(blocks) {
+  if (blocks.length < 60) return null;
+  const vs = blocks.map((b) => b.v).sort((x, y) => x - y);
+  const q = (p) => vs[Math.floor(p * (vs.length - 1))];
+  const mk = (center) => ({ center, lo: center * 0.94, hi: center * 1.06 });
+  const easy = mk(q(0.3));
+  const fast = mk(q(0.9));
+  return { easy, fast: fast.lo > easy.hi ? fast : null };
+}
+
+/** 一组块在某个速度档里的步频中位数；不到 minBlocks 块返回 NaN。 */
+function bandCadence(blocks, band, minBlocks = 12) {
+  if (!band) return { spm: NaN, minutes: 0 };
+  const x = blocks.filter((b) => b.v >= band.lo && b.v < band.hi);
+  return { spm: x.length >= minBlocks ? median(x.map((b) => b.spm)) : NaN, minutes: (x.length * BLOCK_S) / 60 };
+}
+
+/**
+ * 跑久了步频掉不掉：把步频按 slope（步/分 每 m/s）折到同一配速，比较前 1/3 和后 1/3 的块。
+ * 可用的块不到 LATE_MIN_MINUTES 分钟返回 null。返回 { d（步/分，负数是掉了）, dHr, minutes }。
+ */
+function lateChange(blocks, slope) {
+  if ((blocks.length * BLOCK_S) / 60 < LATE_MIN_MINUTES) return null;
+  const k = Math.floor(blocks.length / 3);
+  const adj = (b) => b.spm - slope * (b.v - 3);
+  const first = blocks.slice(0, k);
+  const last = blocks.slice(-k);
+  const hr = (bs) => mean(bs.map((b) => b.hr).filter(Number.isFinite));
+  return { d: mean(last.map(adj)) - mean(first.map(adj)), dHr: hr(last) - hr(first), minutes: (blocks.length * BLOCK_S) / 60 };
+}
+
+/**
+ * 步频部分的全部数据。roads 为路跑活动（带特征），periods 为要对比的时期 [{ fromMs, endMs }]。
+ * 块会缓存在活动对象上（cadBlocks），反复调用不重算。数据不到半小时返回 null。
+ * 返回：
+ *   hours, runs          用上了多少数据
+ *   curve                全部数据的步频–配速曲线
+ *   slope                速度每快 1 m/s 步频涨多少（步/分）
+ *   bands                { easy, fast } 两个速度档
+ *   share                { from, to, spmFrom, spmTo, cadence, stride }：从慢跑档提到快跑档，提速里步频、步幅各占多少
+ *   perRun               [{ id, startMs, easy, fast, late }] 每次跑步在两个速度档的步频、后段变化
+ *   late                 { n, median, drops }：后段变化的汇总（drops 是下降超过 2 步/分的次数）
+ *   overall              { easy, fast }：全部数据在两个速度档的步频 { spm, minutes }
+ *   periods              [{ curve, easy, fast, minutes }] 和入参 periods 一一对应
+ */
+function formReport(roads, periods = []) {
+  const runs = [];
+  for (const a of roads) {
+    if (!a.cadBlocks) a.cadBlocks = cadenceBlocks(a);
+    if (a.cadBlocks.length >= 30) runs.push({ id: a.id, startMs: a.startMs, blocks: a.cadBlocks });
+  }
+  const all = runs.flatMap((r) => r.blocks);
+  if (all.length < 180) return null;
+  const line = fitLine(
+    all.map((b) => b.v),
+    all.map((b) => b.spm),
+  );
+  const slope = line ? line.b : 0;
+  const bands = paceBands(all);
+  let share = null;
+  if (line && bands && bands.fast) {
+    const from = bands.easy.center;
+    const to = bands.fast.center;
+    const spmFrom = line.a + line.b * from;
+    const spmTo = line.a + line.b * to;
+    const cadence = Math.log(spmTo / spmFrom) / Math.log(to / from);
+    share = { from, to, spmFrom, spmTo, cadence, stride: 1 - cadence };
+  }
+  const perRun = runs.map((r) => ({
+    id: r.id,
+    startMs: r.startMs,
+    easy: bands ? bandCadence(r.blocks, bands.easy).spm : NaN,
+    fast: bands ? bandCadence(r.blocks, bands.fast).spm : NaN,
+    late: lateChange(r.blocks, slope),
+  }));
+  const lates = perRun.filter((r) => r.late).map((r) => r.late.d);
+  return {
+    hours: (all.length * BLOCK_S) / 3600,
+    runs: runs.length,
+    curve: cadenceCurve(all),
+    slope,
+    bands,
+    share,
+    perRun,
+    late: { n: lates.length, median: median(lates), drops: lates.filter((d) => d < -2).length },
+    overall: { easy: bandCadence(all, bands.easy), fast: bandCadence(all, bands.fast) },
+    periods: periods.map((p) => {
+      const bs = runs.filter((r) => r.startMs > p.fromMs && r.startMs <= p.endMs).flatMap((r) => r.blocks);
+      return {
+        curve: cadenceCurve(bs, 18),
+        easy: bands ? bandCadence(bs, bands.easy, 18) : { spm: NaN, minutes: 0 },
+        fast: bands ? bandCadence(bs, bands.fast, 18) : { spm: NaN, minutes: 0 },
+        minutes: (bs.length * BLOCK_S) / 60,
+      };
+    }),
+  };
+}
+
+/** 时期的起止毫秒（给 formReport 用）：endMs 往前 windowDays 天。 */
+function periodRange(endMs, windowDays) {
+  return { fromMs: endMs - windowDays * DAY, endMs };
+}
+
+exports.BLOCK_S = BLOCK_S;
+exports.FORM_LIMITS = FORM_LIMITS;
+exports.LATE_MIN_MINUTES = LATE_MIN_MINUTES;
+exports.cadenceFactor = cadenceFactor;
+exports.cadenceBlocks = cadenceBlocks;
+exports.cadenceCurve = cadenceCurve;
+exports.paceBands = paceBands;
+exports.bandCadence = bandCadence;
+exports.lateChange = lateChange;
+exports.formReport = formReport;
+exports.periodRange = periodRange;
+
+};
+// ---- core/report.js ----
+__defs["core/report.js"] = function (exports) {
+// 把 analyze() 的结果整理成页面要显示的东西。纯数据，不碰 DOM，可以在 Node 里测。
+
+const { speedAtHr, supportedRange, simulateRun, runSegments } = __req("core/hrmodel.js");
+const { DISTANCES, EFFORT_DISTANCES } = __req("core/perf.js");
+const { backtest, localDay } = __req("core/analysis.js");
+const { formReport, periodRange } = __req("core/form.js");
+
+const DAY = 86400e3;
+const HR_GRID = [130, 135, 140, 145, 150, 155, 160, 165, 170, 175, 180];
+
+/** 活动类型的中文名。 */
+const KIND_LABEL = { road: '路跑', trail: '越野/爬山', indoor: '室内/无 GPS', other: '其它' };
+
+/** 时期的“心率→配速”表：只在模型有数据支撑的速度范围内给值，T 为已跑小时数。 */
+function hrPaceRow(model, T = 0) {
+  const [lo, hi] = supportedRange(model);
+  return HR_GRID.map((hr) => {
+    const v = speedAtHr(model, hr, T, 1.5, 7);
+    const inRange = Number.isFinite(v) && v >= lo - 0.05 && v <= hi + 0.05;
+    return { hr, v, inRange };
+  });
+}
+
+/** 曲线：在支撑范围内每隔 1 bpm 一个点 [hr, v]。 */
+function hrPaceCurve(model, T = 0) {
+  const [lo, hi] = supportedRange(model);
+  const out = [];
+  for (let hr = 100; hr <= 200; hr++) {
+    const v = speedAtHr(model, hr, T, 1.5, 7);
+    if (Number.isFinite(v) && v >= lo && v <= hi) out.push([hr, v]);
+  }
+  return out;
+}
+
+/**
+ * 默认对比的时期：数据充足的点里，每隔约 gapDays 天取一个，最后一个一定取。
+ * 返回 timeline 下标。
+ */
+function defaultPeriods(timeline, { gapDays = 56, minRuns = 6, minHours = 4, max = 5 } = {}) {
+  const good = timeline.map((p, i) => [p, i]).filter(([p]) => p.ok && p.nRuns >= minRuns && p.runHours >= minHours);
+  if (!good.length) {
+    const any = timeline.map((p, i) => [p, i]).filter(([p]) => p.ok);
+    return any.length ? [any[any.length - 1][1]] : [];
+  }
+  const picked = [];
+  let lastMs = -Infinity;
+  for (const [p, i] of good) {
+    if (p.endMs - lastMs >= gapDays * DAY) {
+      picked.push(i);
+      lastMs = p.endMs;
+    }
+  }
+  const lastGood = good[good.length - 1][1];
+  if (picked[picked.length - 1] !== lastGood) {
+    if (timeline[lastGood].endMs - timeline[picked[picked.length - 1]].endMs < (gapDays / 2) * DAY) picked.pop();
+    picked.push(lastGood);
+  }
+  return picked.slice(-max);
+}
+
+/** 最近一个能给出预测的时间线点。 */
+function latestPoint(timeline) {
+  for (let i = timeline.length - 1; i >= 0; i--) if (timeline[i].ok && Number.isFinite(timeline[i].vdot)) return i;
+  return -1;
+}
+
+/** 各距离的历史最佳（训练里的段落，不一定是全力）。 */
+function personalBests(res) {
+  const out = [];
+  for (const m of EFFORT_DISTANCES) {
+    const list = res.efforts.filter((e) => e.m === m).sort((a, b) => a.timeS - b.timeS);
+    if (list.length) out.push({ m, best: list[0], top: list.slice(0, 3) });
+  }
+  return out;
+}
+
+/** 活动列表的行，按开始时间排序（读不了的放最后）。 */
+function activityRows(acts, tz) {
+  const sorted = acts.slice().sort((x, y) => (x.ok && y.ok ? x.startMs - y.startMs : x.ok ? -1 : y.ok ? 1 : 0));
+  return sorted.map((a) => {
+    if (!a.ok) return { id: a.id, file: a.file, ok: false, why: a.why };
+    const s = a.summary;
+    return {
+      id: a.id,
+      file: a.file,
+      ok: true,
+      day: localDay(a.startMs, tz),
+      time: new Date(a.startMs + tz * 60e3).toISOString().slice(11, 16),
+      kind: a.kind,
+      kindLabel: KIND_LABEL[a.kind] || a.kind,
+      kindWhy: a.kindWhy,
+      km: s.distance / 1000,
+      recS: s.recS,
+      vRun: s.vRun,
+      hrRun: s.hrRun,
+      up: s.up,
+      decoupling: a.decoupling ? a.decoupling.pct : NaN,
+      repairs: Object.values(a.repairs || {}).reduce((x, y) => x + y, 0),
+    };
+  });
+}
+
+/** 整体概况。 */
+function overview(acts, res) {
+  const byKind = {};
+  let repaired = 0;
+  let points = 0;
+  let failed = 0;
+  for (const a of acts) {
+    if (!a.ok) {
+      failed++;
+      continue;
+    }
+    byKind[a.kind] = (byKind[a.kind] || 0) + 1;
+    points += a.points || 0;
+    for (const v of Object.values(a.repairs || {})) repaired += v;
+  }
+  const roads = res.roads;
+  return {
+    total: acts.length,
+    failed,
+    byKind,
+    points,
+    repaired,
+    from: roads.length ? localDay(roads[0].startMs, res.opts.tzOffsetMin) : '',
+    to: roads.length ? localDay(roads[roads.length - 1].startMs, res.opts.tzOffsetMin) : '',
+    hrMax: res.hrMax,
+    hrMaxEstimated: !Number.isFinite(res.opts.hrMax),
+    hrRest: res.hrRest,
+    tau: res.tau,
+    k: res.anchor ? res.anchor.k : NaN,
+    calibrationPoints: res.anchor ? res.anchor.n : 0,
+  };
+}
+
+/** 单次路跑的检查图数据：实测心率、模型心率、等效速度，按秒。模型取这次跑步所在时期的。 */
+function runDetail(res, act) {
+  const point = res.timeline.find((p) => p.ok && p.endMs >= act.startMs + 1) || [...res.timeline].reverse().find((p) => p.ok);
+  const n = act.n;
+  const model = new Float32Array(n).fill(NaN);
+  let u = NaN;
+  if (point && act.kind === 'road') {
+    const run = runSegments(act, act.id);
+    const sim = simulateRun(point.model, run);
+    u = sim.u;
+    run.segs.forEach((s, si) => {
+      for (let k = 0; k < s.v.length; k++) model[s.start + k] = sim.hr[si][k];
+    });
+  }
+  return { n, hr: act.hr, veq: act.veq, v: act.v, alt: act.altS, cad: act.cad, cadScale: act.summary.cadScale, model, u, period: point ? point.day : '', tau: res.tau };
+}
+
+/** 步频部分：按选中的时期算，并给每次跑步补上本地日期。 */
+function formWithDays(res, sel) {
+  const form = formReport(
+    res.roads,
+    sel.map((i) => periodRange(res.timeline[i].endMs, res.opts.windowDays)),
+  );
+  if (form) for (const r of form.perRun) r.day = localDay(r.startMs, res.opts.tzOffsetMin);
+  return form;
+}
+
+/**
+ * 页面主体要的全部数据。selected 为要对比的时间线下标（不传就用默认）。
+ */
+function buildReport(acts, res, { selected } = {}) {
+  const tl = res.timeline;
+  const sel = selected && selected.length ? selected : defaultPeriods(tl);
+  const li = latestPoint(tl);
+  const latest = li >= 0 ? tl[li] : null;
+  const periods = sel.map((i) => {
+    const p = tl[i];
+    return {
+      index: i,
+      day: p.day,
+      fromDay: localDay(p.endMs - res.opts.windowDays * DAY, res.opts.tzOffsetMin),
+      nRuns: p.nRuns,
+      runHours: p.runHours,
+      vdot: p.vdot,
+      vdotAerobic: p.vdotAerobic,
+      drift: p.drift,
+      tau: res.tau,
+      rows: p.model ? hrPaceRow(p.model) : [],
+      rowsLate: p.model ? hrPaceRow(p.model, 1) : [],
+      curve: p.model ? hrPaceCurve(p.model) : [],
+      range: p.model ? supportedRange(p.model) : [NaN, NaN],
+      predictions: p.predictions,
+    };
+  });
+  return {
+    overview: overview(acts, res),
+    latestIndex: li,
+    latest,
+    distances: DISTANCES,
+    periods,
+    selected: sel,
+    timeline: tl,
+    pbs: personalBests(res),
+    backtest: backtest(res),
+    activities: activityRows(acts, res.opts.tzOffsetMin),
+    decouplings: res.roads.filter((a) => a.decoupling).map((a) => ({ id: a.id, day: localDay(a.startMs, res.opts.tzOffsetMin), startMs: a.startMs, ...a.decoupling })),
+    form: formWithDays(res, sel),
+  };
+}
+
+exports.HR_GRID = HR_GRID;
+exports.KIND_LABEL = KIND_LABEL;
+exports.hrPaceRow = hrPaceRow;
+exports.hrPaceCurve = hrPaceCurve;
+exports.defaultPeriods = defaultPeriods;
+exports.latestPoint = latestPoint;
+exports.personalBests = personalBests;
+exports.activityRows = activityRows;
+exports.overview = overview;
+exports.runDetail = runDetail;
+exports.buildReport = buildReport;
+
+};
+// ---- ui/charts.js ----
+__defs["ui/charts.js"] = function (exports) {
+// 手写的 SVG 折线图。输出字符串，页面用 innerHTML 放进去；不依赖任何图表库，也能在 Node 里测。
+
+const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#4b5563'];
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+/** “好看”的刻度：大约 count 个，步长取 1/2/5×10^k。 */
+function niceTicks(min, max, count = 5) {
+  if (!(max > min)) return [min];
+  const raw = (max - min) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((k) => k * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+/** 日期刻度：按月。 */
+function monthTicks(minMs, maxMs, tzOffsetMin = 480) {
+  const out = [];
+  const d = new Date(minMs + tzOffsetMin * 60e3);
+  let y = d.getUTCFullYear();
+  let m = d.getUTCMonth() + 1;
+  const span = (maxMs - minMs) / 86400e3;
+  const every = span > 500 ? 3 : span > 200 ? 2 : 1;
+  for (;;) {
+    if (m > 11) {
+      m -= 12;
+      y++;
+    }
+    const ms = Date.UTC(y, m, 1) - tzOffsetMin * 60e3;
+    if (ms > maxMs) break;
+    if (ms >= minMs && m % every === 0) out.push({ v: ms, label: m === 0 ? `${y}` : `${m + 1}月` });
+    m++;
+  }
+  return out;
+}
+
+const r1 = (x) => Math.round(x * 10) / 10;
+
+/**
+ * 折线图。
+ *   width, height, margin
+ *   x: { min, max, ticks: [{ v, label }] | number[], format }
+ *   y: { min, max, ticks, format, invert（大值在下，给配速用）, label }
+ *   series: [{ points: [[x, y]], color, width, dash, label, dots, band: [[x, lo, hi]], gapX（相邻点 x 差超过它就断开）, step }]
+ *   vlines: [{ x, color, label }]   hlines: [{ y, color, label, dash }]
+ *   dots: [{ x, y, r, color, title, act, data: {} }]  可点击的点（带 data-act）
+ *   legend: true
+ */
+function lineChart(o) {
+  const W = o.width ?? 720;
+  const H = o.height ?? 260;
+  const M = { top: 14, right: 16, bottom: 28, left: 48, ...(o.margin || {}) };
+  const iw = W - M.left - M.right;
+  const ih = H - M.top - M.bottom;
+  const xs = (x) => M.left + ((x - o.x.min) / (o.x.max - o.x.min || 1)) * iw;
+  const yr = (y) => (y - o.y.min) / (o.y.max - o.y.min || 1);
+  const ys = (y) => (o.y.invert ? M.top + yr(y) * ih : M.top + ih - yr(y) * ih);
+  const fx = o.x.format || ((v) => String(v));
+  const fy = o.y.format || ((v) => String(v));
+  const xt = (Array.isArray(o.x.ticks) ? o.x.ticks : niceTicks(o.x.min, o.x.max, o.x.ticks || 6)).map((t) => (typeof t === 'object' ? t : { v: t, label: fx(t) }));
+  const yt = (Array.isArray(o.y.ticks) ? o.y.ticks : niceTicks(o.y.min, o.y.max, o.y.ticks || 5)).map((t) => (typeof t === 'object' ? t : { v: t, label: fy(t) }));
+  const parts = [`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`];
+  parts.push(`<defs><clipPath id="clip${o.id || ''}"><rect x="${M.left}" y="${M.top}" width="${iw}" height="${ih}"/></clipPath></defs>`);
+  parts.push('<g class="grid">');
+  for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<line x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(t.v))}" y2="${r1(ys(t.v))}"/>`);
+  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<line y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(t.v))}" x2="${r1(xs(t.v))}"/>`);
+  parts.push('</g><g class="axis">');
+  for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<text x="${M.left - 6}" y="${r1(ys(t.v) + 4)}" text-anchor="end">${esc(t.label)}</text>`);
+  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<text x="${r1(xs(t.v))}" y="${H - 8}" text-anchor="middle">${esc(t.label)}</text>`);
+  if (o.y.label) parts.push(`<text x="${M.left}" y="${M.top - 3}" text-anchor="start" class="unit">${esc(o.y.label)}</text>`);
+  parts.push('</g>');
+  parts.push(`<g clip-path="url(#clip${o.id || ''})">`);
+  for (const h of o.hlines || []) parts.push(`<line class="ref" x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(h.y))}" y2="${r1(ys(h.y))}" stroke="${h.color || '#9ca3af'}"${h.dash !== false ? ' stroke-dasharray="4 3"' : ''}/>`);
+  for (const v of o.vlines || []) parts.push(`<line class="ref" y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(v.x))}" x2="${r1(xs(v.x))}" stroke="${v.color || '#9ca3af'}" stroke-dasharray="3 3"/>`);
+  (o.series || []).forEach((s, si) => {
+    const color = s.color || COLORS[si % COLORS.length];
+    if (s.band && s.band.length) {
+      for (const run of splitRuns(s.band, s.gapX)) {
+        const top = run.map(([x, lo]) => `${r1(xs(x))},${r1(ys(lo))}`);
+        const bottom = run.map(([x, , hi]) => `${r1(xs(x))},${r1(ys(hi))}`).reverse();
+        parts.push(`<polygon class="band" points="${[...top, ...bottom].join(' ')}" fill="${color}"/>`);
+      }
+    }
+    const pts = (s.points || []).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+    for (const run of splitRuns(pts, s.gapX)) {
+      if (run.length === 1) {
+        parts.push(`<circle cx="${r1(xs(run[0][0]))}" cy="${r1(ys(run[0][1]))}" r="2.5" fill="${color}"/>`);
+        continue;
+      }
+      const coords = [];
+      run.forEach(([x, y], k) => {
+        if (s.step && k > 0) coords.push(`${r1(xs(x))},${r1(ys(run[k - 1][1]))}`);
+        coords.push(`${r1(xs(x))},${r1(ys(y))}`);
+      });
+      parts.push(`<polyline fill="none" stroke="${color}" stroke-width="${s.width ?? 2}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${coords.join(' ')}"/>`);
+    }
+    if (s.dots) for (const [x, y] of pts) parts.push(`<circle cx="${r1(xs(x))}" cy="${r1(ys(y))}" r="${s.dots}" fill="${color}"/>`);
+  });
+  parts.push('</g>');
+  for (const d of o.dots || []) {
+    if (!Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
+    const data = Object.entries(d.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+    parts.push(
+      `<circle class="dot${d.act ? ' clickable' : ''}${d.cls ? ' ' + d.cls : ''}" cx="${r1(xs(d.x))}" cy="${r1(ys(d.y))}" r="${d.r ?? 4}" fill="${d.color || '#111827'}"${d.act ? ` data-act="${d.act}"` : ''}${data}>${d.title ? `<title>${esc(d.title)}</title>` : ''}</circle>`,
+    );
+  }
+  parts.push('</svg>');
+  if (!o.legend) return parts.join('');
+  // 图例放在 SVG 外面用 HTML 排，标签长短不一时能自动换行
+  const items = (o.series || []).map((s, si) => ({ label: s.label, color: s.color || COLORS[si % COLORS.length], dash: s.dash })).filter((s) => s.label);
+  const legend = items
+    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="2"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}/></svg>${esc(it.label)}</span>`)
+    .join('');
+  return `<figure class="chart-wrap"><figcaption class="legend">${legend}</figcaption>${parts.join('')}</figure>`;
+}
+
+/** 配速轴（秒/公里）的刻度：步长取 10/15/20/30 秒或 1/2/5 分钟，大约 count 个。 */
+function paceTicks(min, max, count = 5) {
+  const step = [10, 15, 20, 30, 60, 120, 300].find((s) => (max - min) / s <= count) || 600;
+  const out = [];
+  for (let v = Math.ceil(min / step) * step; v <= max; v += step) out.push(v);
+  return out;
+}
+
+/** 按 x 间隔把点序列切成连续的几段。 */
+function splitRuns(pts, gapX) {
+  if (!gapX) return pts.length ? [pts] : [];
+  const out = [];
+  let cur = [];
+  for (const p of pts) {
+    if (cur.length && p[0] - cur[cur.length - 1][0] > gapX) {
+      out.push(cur);
+      cur = [];
+    }
+    cur.push(p);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** 取一组数的 [min, max]，留一点边距。 */
+function extent(values, pad = 0.05) {
+  const v = values.filter(Number.isFinite);
+  if (!v.length) return [0, 1];
+  let lo = Math.min(...v);
+  let hi = Math.max(...v);
+  if (lo === hi) (lo -= 1), (hi += 1);
+  const d = (hi - lo) * pad;
+  return [lo - d, hi + d];
+}
+
+exports.COLORS = COLORS;
+exports.esc = esc;
+exports.niceTicks = niceTicks;
+exports.monthTicks = monthTicks;
+exports.lineChart = lineChart;
+exports.paceTicks = paceTicks;
+exports.extent = extent;
+
+};
+// ---- core/format.js ----
+__defs["core/format.js"] = function (exports) {
+// 显示用的格式化，页面和检查脚本共用。
+
+/** 速度（m/s）→ 配速 "m:ss"（每公里）。 */
+function pace(v) {
+  if (!(v > 0) || !Number.isFinite(v)) return '—';
+  let s = Math.round(1000 / v);
+  const m = Math.floor(s / 60);
+  s -= m * 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** 秒 → "h:mm:ss" 或 "m:ss"。 */
+function duration(sec) {
+  if (!Number.isFinite(sec)) return '—';
+  let s = Math.round(sec);
+  const h = Math.floor(s / 3600);
+  s -= h * 3600;
+  const m = Math.floor(s / 60);
+  s -= m * 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** 固定小数位，非数显示 —。 */
+function fixed(x, digits = 1) {
+  return Number.isFinite(x) ? x.toFixed(digits) : '—';
+}
+
+/** 距离（米）→ "12.3 km" 或 "800 m"。 */
+function distance(m) {
+  if (!Number.isFinite(m)) return '—';
+  return m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 1 : 2)} km` : `${Math.round(m)} m`;
+}
+
+/** 段落距离的显示名。 */
+function effortName(m) {
+  const named = { 1609.344: '1 英里', 21097.5: '半马', 42195: '全马' };
+  return named[m] || distance(m);
+}
+
+exports.pace = pace;
+exports.duration = duration;
+exports.fixed = fixed;
+exports.distance = distance;
+exports.effortName = effortName;
+
+};
+// ---- ui/view.js ----
+__defs["ui/view.js"] = function (exports) {
+// 页面渲染：state → HTML 字符串。纯函数，不碰 DOM，测试里直接对字符串断言。
+
+const { lineChart, extent, monthTicks, paceTicks, esc, COLORS } = __req("ui/charts.js");
+const { pace, duration, fixed, distance, effortName } = __req("core/format.js");
+const { HR_GRID, hrPaceCurve, runDetail, KIND_LABEL } = __req("core/report.js");
+const { BAND } = __req("core/analysis.js");
+
+const DAY = 86400e3;
+const paceFmt = (s) => {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.round(s - m * 60)).padStart(2, '0')}`;
+};
+const secPerKm = (v) => 1000 / v;
+
+function render(state) {
+  if (state.phase === 'idle' || state.phase === 'error') return renderLanding(state);
+  if (state.phase === 'loading') return renderLoading(state);
+  return renderReport(state);
+}
+
+const fileInputs = () =>
+  '<input type="file" id="file-input" accept=".zip,.tcx" multiple hidden>' + '<input type="file" id="dir-input" webkitdirectory multiple hidden>';
+
+function renderLanding(state) {
+  return `<main class="landing">
+  <h1>路跑能力分析</h1>
+  <p>读入手表导出的 TCX（高驰导出的 zip 包可以直接用），分析不同时期各心率能跑多快，并预测各距离的成绩。数据只在本机浏览器里处理，不上传。</p>
+  <div class="drop" data-act="pick">
+    <p><strong>把 zip 或 TCX 文件拖到这里</strong></p>
+    <p><button type="button" data-act="pick">选择 zip / TCX 文件</button> <button type="button" data-act="pick-dir">选择文件夹</button></p>
+  </div>
+  ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
+  ${fileInputs()}
+  <section class="about">${methodsHtml()}</section>
+</main>`;
+}
+
+function renderLoading(state) {
+  const p = state.progress || { done: 0, total: 0, name: '' };
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  return `<main class="landing"><h1>路跑能力分析</h1>
+  <p>${p.stage === 'analyze' ? '正在拟合心率模型、计算各时期指标……' : `正在读取 ${p.done} / ${p.total}：${esc(p.name || '')}`}</p>
+  <div class="progress"><div style="width:${pct}%"></div></div></main>`;
+}
+
+function renderReport(state) {
+  const rep = state.report;
+  const res = state.res;
+  return `<header class="top">
+  <h1>路跑能力分析</h1>
+  <form class="settings" data-form="settings" onsubmit="return false">
+    <label>最大心率 <input name="hrMax" type="number" min="140" max="230" placeholder="${res.hrMax}" value="${esc(state.settings.hrMax ?? '')}"></label>
+    <label>静息心率 <input name="hrRest" type="number" min="30" max="100" value="${esc(state.settings.hrRest)}"></label>
+    <label>时期长度 <select name="windowDays">${[28, 42, 56, 84].map((d) => `<option value="${d}"${+state.settings.windowDays === d ? ' selected' : ''}>${d / 7} 周</option>`).join('')}</select></label>
+    <button type="button" data-act="recompute">重新计算</button>
+    <button type="button" data-act="pick" class="secondary">换数据</button>
+  </form>
+  ${fileInputs()}
+</header>
+<main class="report">
+${state.note ? `<p class="note">${esc(state.note)}</p>` : ''}
+${overviewHtml(rep, state)}
+${currentHtml(rep, res)}
+${trendHtml(rep, res)}
+${periodsHtml(rep, res)}
+${enduranceHtml(rep, res)}
+${formHtml(rep, res)}
+${pbHtml(rep, state)}
+${backtestHtml(rep)}
+${activitiesHtml(rep, state)}
+<section class="about">${methodsHtml()}</section>
+</main>`;
+}
+
+function overviewHtml(rep, state) {
+  const o = rep.overview;
+  const kinds = Object.entries(o.byKind)
+    .map(([k, n]) => `${KIND_LABEL[k] || k} ${n}`)
+    .join('，');
+  return `<section class="overview">
+  <div class="cards">
+    <div class="card"><b>${o.byKind.road || 0}</b><span>次路跑（${esc(o.from)} ~ ${esc(o.to)}）</span></div>
+    <div class="card"><b>${o.hrMax}</b><span>最大心率${o.hrMaxEstimated ? '（从数据估计，可在上面改）' : ''}</span></div>
+    <div class="card"><b>${o.tau} 秒</b><span>心率响应时间常数 τ</span></div>
+    <div class="card"><b>${fixed(o.k, 2)}</b><span>心率推算 → 实测的标定系数（${o.calibrationPoints} 个时期）</span></div>
+  </div>
+  <p class="muted">共 ${o.total} 个活动：${esc(kinds)}${o.failed ? `，${o.failed} 个读不了` : ''}。只有路跑进入分析。清洗时修掉了 ${o.repaired.toLocaleString()} 个坏点（共 ${o.points.toLocaleString()} 个轨迹点）。${state.skipped && state.skipped.length ? `跳过了 ${state.skipped.length} 个非 TCX 文件。` : ''}</p>
+</section>`;
+}
+
+function currentHtml(rep, res) {
+  const p = rep.latest;
+  if (!p) return '<section><h2>当前能力</h2><p>最近的数据不足以拟合心率模型（需要 6 周内至少 3 次路跑、1.5 小时跑动）。</p></section>';
+  const rows = rep.distances
+    .map((d) => {
+      const pr = p.predictions[d.key];
+      if (!pr) return '';
+      return `<tr${pr.caveat ? ' class="caveat"' : ''}><td>${esc(d.label)}</td><td class="num big">${duration(pr.time)}</td><td class="num">${duration(pr.lo)} ~ ${duration(pr.hi)}</td><td class="num">${pace(d.m / pr.time)}</td><td>${esc(pr.method)}${pr.caveat ? `<br><small class="warn">${esc(pr.caveat)}</small>` : ''}</td></tr>`;
+    })
+    .join('');
+  const pe = p.perfEffort;
+  const vol = p.volume;
+  const thin = p.nRuns < 6 || p.runHours < 4;
+  return `<section class="current">
+  <h2>当前能力（截至 ${esc(p.day)}）</h2>
+  <p class="${thin ? 'note' : 'muted'}">依据此前 ${res.opts.windowDays / 7} 周的 ${p.nRuns} 次路跑、${fixed(p.runHours)} 小时跑动数据。${thin ? '数据偏少，心率模型主要靠全部历史数据的形状撑着，结果只能粗看。' : ''}</p>
+  <div class="layers">
+    <div><b>${fixed(p.vdotAerobic)}</b><span>有氧估计<br><small>心率模型推算 × 标定</small></span></div>
+    <div><b>${fixed(p.vdotPerf)}</b><span>近 12 周实测<br><small>${pe ? `${esc(pe.day)} ${esc(effortName(pe.m))} ${duration(pe.timeS)}` : '无 3 km 以上段落'}</small></span></div>
+    <div><b>${fixed(p.vdotShort)}</b><span>速度储备<br><small>1–2 km 最佳段落</small></span></div>
+    <div><b>${fixed(vol.weeklyKm, 0)} km</b><span>近 8 周周跑量<br><small>最长一次 ${fixed(vol.longestKm, 1)} km</small></span></div>
+  </div>
+  <table class="pred"><thead><tr><th>距离</th><th>预测</th><th>区间</th><th>配速</th><th>依据</th></tr></thead><tbody>${rows}</tbody></table>
+  <p class="muted">数字是 VDOT（Daniels 的跑步能力指数）。预测取“有氧估计”和“实测”中较高的那个为基础；10 km 以上再按跑量和训练配速（Tanda 公式）放慢，3 km 以下按速度储备加快。区间至少 ±${Math.round(BAND * 100)}%，这是回测的平均误差。没有校正气温：主要在热天训练的时期，预测偏保守。</p>
+</section>`;
+}
+
+function trendHtml(rep, res) {
+  const tl = rep.timeline.filter((p) => p.ok);
+  if (!tl.length) return '';
+  const tz = res.opts.tzOffsetMin;
+  const x = { min: tl[0].endMs - 7 * DAY, max: tl[tl.length - 1].endMs + 7 * DAY };
+  x.ticks = monthTicks(x.min, x.max, tz);
+  const vals = tl.flatMap((p) => [p.vdotAerobic, p.vdotPerf, p.vdot]);
+  const [ymin, ymax] = extent(vals, 0.08);
+  const sel = new Map(rep.selected.map((i, k) => [i, COLORS[k % COLORS.length]]));
+  const gap = 10 * DAY;
+  const vdotChart = lineChart({
+    id: 'vdot',
+    height: 260,
+    x,
+    y: { min: ymin, max: ymax, label: 'VDOT', format: (v) => v.toFixed(0) },
+    series: [
+      { label: '有氧估计', color: '#2563eb', points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
+      { label: '近 12 周实测', color: '#dc2626', points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.5 },
+      { label: '当前能力', color: '#111827', points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 3 },
+    ],
+    vlines: rep.selected.map((i) => ({ x: rep.timeline[i].endMs, color: sel.get(i) })),
+    dots: tl.map((p) => {
+      const i = rep.timeline.indexOf(p);
+      return {
+        x: p.endMs,
+        y: p.vdot,
+        r: sel.has(i) ? 6 : 4,
+        color: sel.get(i) || '#111827',
+        act: 'period',
+        data: { i },
+        title: `${p.day}：当前 ${fixed(p.vdot)}，有氧 ${fixed(p.vdotAerobic)}，实测 ${fixed(p.vdotPerf)}；${p.nRuns} 次路跑 ${fixed(p.runHours)} 小时（点击加入/移出对比）`,
+      };
+    }),
+    legend: true,
+  });
+  const keys = [
+    ['5k', '5 km', 5000],
+    ['10k', '10 km', 10000],
+    ['hm', '半马', 21097.5],
+    ['fm', '全马', 42195],
+  ];
+  const paces = tl.flatMap((p) => keys.map(([k, , m]) => (p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN)));
+  const [pmin, pmax] = extent(paces, 0.06);
+  const paceChart = lineChart({
+    id: 'racepace',
+    height: 240,
+    x,
+    y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km', format: paceFmt, ticks: paceTicks(pmin, pmax, 5) },
+    series: keys.map(([k, label, m], j) => ({
+      label,
+      color: COLORS[j],
+      points: tl.map((p) => [p.endMs, p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN]),
+      band: k === 'fm' ? tl.filter((p) => p.predictions.fm).map((p) => [p.endMs, p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195]) : null,
+      gapX: gap,
+    })),
+    legend: true,
+  });
+  return `<section class="trend">
+  <h2>各时期能力</h2>
+  <p class="muted">每周算一次，每次只用此前 ${res.opts.windowDays / 7} 周的路跑（越近权重越大）。<b>点图上的点</b>可以把那个时期加入下面的对比，再点一次移出。${rep.selected.length ? `<button type="button" class="link" data-act="reset-periods">恢复默认对比</button>` : ''}</p>
+  ${vdotChart}
+  ${paceChart}
+  <p class="muted">全马的阴影是预测区间。数据不足的周（断开处）不给预测。</p>
+</section>`;
+}
+
+function periodsHtml(rep, res) {
+  if (!rep.periods.length) return '';
+  const curves = rep.periods.map((p) => p.curve);
+  const allV = curves.flat().map(([, v]) => secPerKm(v));
+  const [pmin, pmax] = extent(allV, 0.05);
+  const hrs = curves.flat().map(([h]) => h);
+  const [hmin, hmax] = [Math.min(...hrs, 140) - 2, Math.max(...hrs, 175) + 2];
+  const latest = rep.periods[rep.periods.length - 1];
+  const late = res.timeline[latest.index].model ? hrPaceCurve(res.timeline[latest.index].model, 1) : [];
+  const chart = lineChart({
+    id: 'hrpace',
+    height: 300,
+    x: { min: hmin, max: hmax, format: (v) => `${v}` },
+    y: { min: pmin, max: pmax, invert: true, label: '稳态配速 /km（平地、刚开始跑）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
+    series: [
+      ...rep.periods.map((p, k) => ({ label: `${p.fromDay.slice(2)}~${p.day.slice(2)}`, color: COLORS[k % COLORS.length], points: p.curve.map(([h, v]) => [h, secPerKm(v)]) })),
+      { label: '最近时期·跑了 1 小时后', color: COLORS[(rep.periods.length - 1) % COLORS.length], dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) },
+    ],
+    legend: true,
+  });
+  const head = rep.periods.map((p, k) => `<th style="color:${COLORS[k % COLORS.length]}">${esc(p.fromDay.slice(5))}~${esc(p.day.slice(5))}<br><small>${p.nRuns} 次 ${fixed(p.runHours)} 小时</small></th>`).join('');
+  const body = HR_GRID.map((hr, r) => {
+    const cells = rep.periods.map((p) => {
+      const c = p.rows[r];
+      if (!c || !Number.isFinite(c.v)) return '<td class="num">—</td>';
+      return `<td class="num${c.inRange ? '' : ' faint'}" title="${c.inRange ? '' : '超出这个时期的训练速度范围，是外推的'}">${pace(c.v)}</td>`;
+    });
+    return `<tr><th>${hr}</th>${cells.join('')}</tr>`;
+  }).join('');
+  const extra = rep.periods.map((p) => `<td class="num">${fixed(p.drift)}</td>`).join('');
+  const vd = rep.periods.map((p) => `<td class="num">${fixed(p.vdot)}</td>`).join('');
+  return `<section class="periods">
+  <h2>不同时期：各心率能跑多快</h2>
+  <p class="muted">这是从心率动力学模型里取出的“稳态”关系：已经扣除心率滞后（时间常数 ${res.tau} 秒）、坡度（换算成平地等效配速）、当天状态，并按刚开始跑（漂移为 0）计算。灰色是超出该时期训练速度范围的外推值。乳酸阈以上心率不再稳定，那一段（通常是最高的几档）只作参考。</p>
+  ${chart}
+  <table class="grid-table"><thead><tr><th>心率</th>${head}</tr></thead><tbody>${body}
+  <tr class="sep"><th>漂移 bpm/时</th>${extra}</tr><tr><th>当前 VDOT</th>${vd}</tr></tbody></table>
+</section>`;
+}
+
+function enduranceHtml(rep, res) {
+  const tl = rep.timeline.filter((p) => p.ok);
+  if (!tl.length) return '';
+  const tz = res.opts.tzOffsetMin;
+  const x = { min: tl[0].endMs - 7 * DAY, max: tl[tl.length - 1].endMs + 7 * DAY };
+  x.ticks = monthTicks(x.min, x.max, tz);
+  const gap = 10 * DAY;
+  const drift = lineChart({
+    id: 'drift',
+    width: 380,
+    height: 220,
+    x,
+    y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
+    series: [{ color: '#ea580c', points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
+    hlines: [{ y: 0 }],
+  });
+  const dc = rep.decouplings;
+  const dec = lineChart({
+    id: 'decouple',
+    width: 380,
+    height: 220,
+    x,
+    y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
+    hlines: [{ y: 5, color: '#16a34a' }],
+    dots: dc.map((d) => ({ x: d.startMs, y: d.pct, color: d.pct < 5 ? '#16a34a' : '#dc2626', act: 'detail', data: { id: d.id }, title: `${d.day}：${fixed(d.pct)}%，${fixed(d.minutes, 0)} 分钟` })),
+  });
+  const vol = lineChart({
+    id: 'volume',
+    width: 380,
+    height: 220,
+    x,
+    y: { min: 0, max: Math.max(10, ...rep.timeline.map((p) => p.volume.weeklyKm)) * 1.1, label: '近 8 周平均周跑量 km（只算路跑）' },
+    series: [{ color: '#4b5563', points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
+  });
+  return `<section class="endurance">
+  <h2>耐力</h2>
+  <p class="muted">漂移是模型里“每跑 1 小时，同配速心率升高多少”，越小说明长时间维持配速的能力越好（也受气温影响）。有氧解耦是 Friel 的 Pa:HR：匀速跑后半程的“配速/心率”比前半程差多少，低于 5%（绿线）一般认为有氧耐力撑得住这个时长。点圆点可以看那次跑步。</p>
+  <div class="trio">${drift}${dec}${vol}</div>
+</section>`;
+}
+
+/** 速度轴（m/s，慢在左快在右），刻度标成整 30 秒的配速。 */
+function speedAxis(vs) {
+  const min = Math.min(...vs) - 0.08;
+  const max = Math.max(...vs) + 0.08;
+  const ticks = [];
+  for (let s = 150; s <= 540; s += 30) if (1000 / s >= min && 1000 / s <= max) ticks.push({ v: 1000 / s, label: paceFmt(s) });
+  return { min, max, ticks };
+}
+
+/** 步频与步幅。 */
+function formHtml(rep, res) {
+  const f = rep.form;
+  if (!f || !f.curve.length) return '<section class="form"><h2>步频与步幅</h2><p class="muted">步频数据不足（需要至少半小时带步频读数的平路跑动）。</p></section>';
+  const names = rep.periods.map((p) => `${p.fromDay.slice(2)}~${p.day.slice(2)}`);
+  const pts = [f.curve, ...f.periods.map((p) => p.curve)].flat();
+  const x = speedAxis(pts.map((p) => p.v));
+  const series = (key) => [
+    { label: '全部数据', color: '#111827', width: 3, points: f.curve.map((p) => [p.v, p[key]]) },
+    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.5, dots: 2.5, points: p.curve.map((q) => [q.v, q[key]]) })),
+  ];
+  const [smin, smax] = extent(pts.map((p) => p.spm), 0.1);
+  const [lmin, lmax] = extent(pts.map((p) => p.stride), 0.08);
+  const cadChart = lineChart({ id: 'cad', width: 560, height: 280, x, y: { min: smin, max: smax, label: '步频 步/分（横轴是配速）', format: (v) => v.toFixed(0) }, series: series('spm') });
+  const strideChart = lineChart({ id: 'stride', width: 560, height: 280, x, y: { min: lmin, max: lmax, label: '步幅 米/步（横轴是配速）', format: (v) => v.toFixed(2) }, series: series('stride') });
+  const legend = [{ label: '全部数据', color: '#111827' }, ...names.map((n, k) => ({ label: n, color: COLORS[k % COLORS.length] }))]
+    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="2"/></svg>${esc(it.label)}</span>`)
+    .join('');
+
+  const runs = f.perRun;
+  const tx = { min: runs[0].startMs - 7 * DAY, max: runs[runs.length - 1].startMs + 7 * DAY };
+  tx.ticks = monthTicks(tx.min, tx.max, res.opts.tzOffsetMin);
+  const band = (b) => `${pace(b.lo)}~${pace(b.hi)}`;
+  const EASY = '#2563eb';
+  const FAST = '#dc2626';
+  const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
+  const bandDots = (key, color, name) =>
+    runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
+  const trend = lineChart({
+    id: 'cadtrend',
+    width: 560,
+    height: 260,
+    x: tx,
+    y: { min: bmin, max: bmax, label: '每次跑步在固定配速档的步频 步/分', format: (v) => v.toFixed(0) },
+    series: [{ label: `慢跑档 ${band(f.bands.easy)}`, color: EASY, points: [] }, ...(f.bands.fast ? [{ label: `快跑档 ${band(f.bands.fast)}`, color: FAST, points: [] }] : [])],
+    dots: [...bandDots('easy', EASY, '慢跑档'), ...bandDots('fast', FAST, '快跑档')],
+    legend: true,
+  });
+  const lates = runs.filter((r) => r.late);
+  const ds = lates.map((r) => r.late.d);
+  const late = lates.length
+    ? lineChart({
+        id: 'cadlate',
+        width: 560,
+        height: 260,
+        x: tx,
+        y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，已折算到同配速）' },
+        hlines: [{ y: 0 }, { y: -2, color: FAST }],
+        series: [{ label: '后 1/3 比前 1/3；红线以下算明显下降', color: '#16a34a', points: [] }],
+        dots: lates.map((r) => ({
+          x: r.startMs,
+          y: r.late.d,
+          color: r.late.d < -2 ? FAST : '#16a34a',
+          act: 'detail',
+          data: { id: r.id },
+          title: `${r.day}：${r.late.d >= 0 ? '+' : ''}${fixed(r.late.d)} 步/分，同时心率 ${r.late.dHr >= 0 ? '+' : ''}${fixed(r.late.dHr, 0)}；可用 ${fixed(r.late.minutes, 0)} 分钟`,
+        })),
+        legend: true,
+      })
+    : '';
+
+  const cell = (c) => (Number.isFinite(c.spm) ? `${fixed(c.spm, 0)} <small>${fixed(c.minutes, 0)} 分钟</small>` : '—');
+  const rows = f.periods
+    .map((p, k) => `<tr><th style="color:${COLORS[k % COLORS.length]}">${esc(names[k])}</th><td class="num">${cell(p.easy)}</td><td class="num">${cell(p.fast)}</td><td class="num">${fixed(p.minutes / 60)} 小时</td></tr>`)
+    .join('');
+  const sh = f.share;
+  const facts = [
+    `速度每快 1 m/s（相当于从 5:33 提到 4:10），步频涨 ${fixed(f.slope)} 步/分。`,
+    sh ? `从 ${pace(sh.from)} 提到 ${pace(sh.to)}，提速里步频贡献约 ${Math.round(sh.cadence * 100)}%，步幅贡献约 ${Math.round(sh.stride * 100)}%。` : '',
+    f.late.n ? `${f.late.n} 次 50 分钟以上的跑步里，后段步频变化的中位数是 ${f.late.median >= 0 ? '+' : ''}${fixed(f.late.median)} 步/分，下降超过 2 步/分的有 ${f.late.drops} 次。` : '还没有 50 分钟以上的跑步，看不了后段步频。',
+  ];
+  return `<section class="form">
+  <h2>步频与步幅</h2>
+  <p class="muted">TCX 里和跑姿有关的只有步频；步幅由“速度 ÷ 步频”算出。用了 ${f.runs} 次路跑里 ${fixed(f.hours)} 小时的平路跑动（坡度 3% 以内，10 秒一块）。触地时间、垂直振幅、左右平衡、落地方式这些，TCX 里没有，这里看不出来。步频因人而异，这里只看它怎么变，不评判高低。</p>
+  <ul class="facts">${facts.filter(Boolean).map((s) => `<li>${s}</li>`).join('')}</ul>
+  <div class="chart-wrap"><div class="legend">${legend}</div></div>
+  <div class="duo">${cadChart}${strideChart}</div>
+  <table class="grid-table"><thead><tr><th>时期</th><th>慢跑档 ${esc(band(f.bands.easy))} 的步频</th><th>${f.bands.fast ? `快跑档 ${esc(band(f.bands.fast))} 的步频` : '快跑档（没有足够快的数据）'}</th><th>可用数据</th></tr></thead><tbody>${rows}
+  <tr class="sep"><th>全部数据</th><td class="num">${cell(f.overall.easy)}</td><td class="num">${cell(f.overall.fast)}</td><td class="num">${fixed(f.hours)} 小时</td></tr></tbody></table>
+  <div class="duo">${trend}${late}</div>
+  <p class="muted">同一配速下步频变了，可能是刻意调整、换鞋，也可能只是状态不同，数据分不出原因。后段步频下降通常和疲劳有关；点圆点可以看那次跑步。</p>
+</section>`;
+}
+
+function pbHtml(rep, state) {
+  const excluded = new Set(state.settings.excludeEfforts || []);
+  const rows = rep.pbs
+    .map((b) => {
+      const list = b.top
+        .map((e) => {
+          const key = `${e.id}|${e.m}`;
+          return `<span class="effort">${esc(e.day)} <b>${duration(e.timeS)}</b> <small>${pace(e.m / e.timeS)}/km，心率 ${fixed(e.avgHr, 0)}→${fixed(e.lastHr, 0)}，VDOT ${fixed(e.vdot)}</small> <button type="button" class="link" data-act="exclude" data-key="${esc(key)}" title="GPS 漂移等原因导致的假成绩可以排除">排除</button></span>`;
+        })
+        .join('');
+      return `<tr><th>${esc(effortName(b.m))}</th><td>${list}</td></tr>`;
+    })
+    .join('');
+  const ex = [...excluded].map((k) => `<span class="chip">${esc(k.split('|')[0].slice(0, 18))} ${esc(effortName(+k.split('|')[1]))} <button type="button" class="link" data-act="unexclude" data-key="${esc(k)}">恢复</button></span>`).join(' ');
+  return `<section class="pbs">
+  <h2>训练里的最佳段落</h2>
+  <p class="muted">从每次路跑里找出各距离的最快一段（按钟表时间，停表也算在内）。这些不一定是全力跑，但“做到过”，所以是能力的下限。心率“a→b”是整段平均和最后 20% 的平均，最后接近最大心率说明是全力。</p>
+  <table class="pb"><tbody>${rows}</tbody></table>
+  ${ex ? `<p>已排除：${ex}</p>` : ''}
+</section>`;
+}
+
+function backtestHtml(rep) {
+  const bt = rep.backtest;
+  if (!bt.length) return '';
+  const mae = bt.reduce((s, b) => s + Math.abs(b.errPct), 0) / bt.length;
+  const rows = bt
+    .map((b) => `<tr><td>${esc(b.day)}</td><td>${esc(effortName(b.effort.m))}</td><td class="num">${duration(b.actual)}</td><td class="num">${duration(b.predicted)}</td><td class="num ${Math.abs(b.errPct) > 5 ? 'bad' : ''}">${b.errPct > 0 ? '+' : ''}${fixed(b.errPct)}%</td></tr>`)
+    .join('');
+  return `<section class="backtest">
+  <h2>回测</h2>
+  <p class="muted">挑出看起来是全力的段落（前后 6 周内最快的），只用它之前的数据预测，再和实际比。平均绝对误差 ${fixed(mae)}%。正数表示预测偏慢（实际跑得比预测快）。</p>
+  <table><thead><tr><th>日期</th><th>距离</th><th>实际</th><th>预测</th><th>误差</th></tr></thead><tbody>${rows}</tbody></table>
+</section>`;
+}
+
+function activitiesHtml(rep, state) {
+  const filter = state.filter || 'road';
+  const rows = rep.activities
+    .filter((a) => filter === 'all' || (a.ok && a.kind === 'road'))
+    .reverse()
+    .map((a) => {
+      if (!a.ok) return `<tr class="faint"><td colspan="8">${esc(a.file)}：${esc(a.why)}</td></tr>`;
+      const isRoad = a.kind === 'road';
+      return `<tr class="${isRoad ? 'clickable' : 'faint'}${state.detailId === a.id ? ' active' : ''}"${isRoad ? ` data-act="detail" data-id="${esc(a.id)}"` : ''}>
+<td>${esc(a.day)} ${esc(a.time)}</td><td>${esc(a.kindLabel)}${a.kindWhy ? ` <small>${esc(a.kindWhy)}</small>` : ''}</td><td class="num">${fixed(a.km, 2)}</td><td class="num">${duration(a.recS)}</td><td class="num">${pace(a.vRun)}</td><td class="num">${fixed(a.hrRun, 0)}</td><td class="num">${fixed(a.decoupling)}${Number.isFinite(a.decoupling) ? '%' : ''}</td><td class="num">${a.repairs}</td></tr>`;
+    })
+    .join('');
+  const detail = state.detailId ? detailHtml(state) : '';
+  return `<section class="activities">
+  <h2>活动</h2>
+  <p><label><input type="radio" name="filter" data-act="filter" data-v="road"${filter === 'road' ? ' checked' : ''}> 只看路跑</label>
+     <label><input type="radio" name="filter" data-act="filter" data-v="all"${filter === 'all' ? ' checked' : ''}> 全部（含越野、室内、走路）</label>
+     <span class="muted">点一行可以看心率模型在那次跑步上的拟合。</span></p>
+  ${detail}
+  <div class="scroll"><table class="acts"><thead><tr><th>开始</th><th>类型</th><th>km</th><th>用时</th><th>跑动配速</th><th>心率</th><th>解耦</th><th>修复点</th></tr></thead><tbody>${rows}</tbody></table></div>
+</section>`;
+}
+
+/** 单次跑步的检查图。 */
+function detailHtml(state) {
+  const act = state.acts.find((a) => a.id === state.detailId);
+  if (!act) return '';
+  const d = runDetail(state.res, act);
+  const step = Math.max(1, Math.round(d.n / 600));
+  const hrPts = [];
+  const modelPts = [];
+  const pacePts = [];
+  for (let i = 0; i < d.n; i += step) {
+    const t = i / 60;
+    hrPts.push([t, d.hr[i]]);
+    modelPts.push([t, d.model[i]]);
+    pacePts.push([t, d.veq[i] > 1.5 ? secPerKm(d.veq[i]) : NaN]);
+  }
+  const x = { min: 0, max: d.n / 60, format: (v) => `${v}′` };
+  const hrs = hrPts.map(([, h]) => h).concat(modelPts.map(([, h]) => h));
+  const [hmin, hmax] = extent(hrs, 0.05);
+  const hrChart = lineChart({
+    id: 'dhr',
+    height: 220,
+    x,
+    y: { min: hmin, max: hmax, label: '心率' },
+    series: [
+      { label: '实测', color: '#9ca3af', points: hrPts, gapX: step * 3 / 60 + 0.01 },
+      { label: `模型（${d.period} 时期，当天偏移 ${fixed(d.u)}）`, color: '#2563eb', points: modelPts, gapX: step * 3 / 60 + 0.01 },
+    ],
+    legend: true,
+  });
+  const ps = pacePts.map(([, p]) => p).filter((p) => p >= 150 && p <= 600);
+  const [pmin, pmax] = ps.length ? extent(ps, 0.05) : [180, 480];
+  const paceChart = lineChart({
+    id: 'dpace',
+    height: 160,
+    x,
+    y: { min: pmin, max: pmax, invert: true, label: '等效平地配速 /km', format: paceFmt, ticks: paceTicks(pmin, pmax, 4) },
+    series: [{ color: '#111827', width: 1.5, points: pacePts.map(([t, p]) => [t, p >= 150 && p <= 600 ? p : NaN]), gapX: step * 3 / 60 + 0.01 }],
+  });
+  const cadPts = [];
+  for (let i = 0; i < d.n; i += step) {
+    let sum = 0;
+    let cnt = 0;
+    for (let k = i; k < Math.min(d.n, i + step); k++) {
+      const spm = d.cad[k] * d.cadScale;
+      if (spm >= 140 && spm <= 220) (sum += spm), cnt++;
+    }
+    cadPts.push([i / 60, cnt ? sum / cnt : NaN]);
+  }
+  const cads = cadPts.map(([, c]) => c).filter(Number.isFinite);
+  const [cmin, cmax] = extent(cads, 0.1);
+  const cadChart =
+    cads.length > 10
+      ? lineChart({ id: 'dcad', height: 140, x, y: { min: cmin, max: cmax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: [{ color: '#9333ea', width: 1.5, points: cadPts, gapX: (step * 3) / 60 + 0.01 }] })
+      : '';
+  const s = act.summary;
+  return `<div class="detail">
+  <p><b>${esc(act.file)}</b>：${distance(s.distance)}，${duration(s.recS)}，爬升 ${fixed(s.up, 0)} m。
+  <button type="button" class="link" data-act="close-detail">关闭</button></p>
+  ${hrChart}${paceChart}${cadChart}
+  <p class="muted">蓝线是用这个时期的模型、只给它这次的配速算出来的心率。和灰线差得多的地方，要么是心率带失锁，要么是模型没覆盖的情况（很热、很累、乳酸阈以上）。</p>
+</div>`;
+}
+
+function methodsHtml() {
+  return `<details><summary><h2>方法和依据</h2></summary>
+<h3>数据清洗</h3>
+<p>高驰批量导出的 TCX 里，每个字段都有约 0.5% 的点是坏的：数字掉位（心率 157 变 15、距离 225 变 22）、空标签、别的字段的值串进来（纬度里写着经度）、时间戳跳到另一天。时间和累计距离本该不减，用“最长不减子序列”挑出可信点，其余按前后补；心率、海拔用滑动中位数去掉孤立尖刺。速度不用导出文件里的速度字段（单位是 km/h，而且也有损坏），而是由累计距离差分得到。</p>
+<h3>活动分类</h3>
+<p>只分析路跑。无 GPS 的（跑步机、室内）距离来自加速度计，配速不可靠；每公里爬升超过 20 米的当越野；跑动时步频低于 140 步/分或跑动时间不到三成的当走路/徒步。</p>
+<h3>心率–配速模型</h3>
+<p>心率对强度变化不是立刻响应的，近似一阶系统：实际心率以时间常数 τ 追赶“稳态心率”。稳态心率 = 时期水平 + 当天偏移 + f(等效平地速度) + 漂移 × 已跑小时数。f 是分段线性的。坡度用 Minetti 等（2002）的跑步能耗公式换算成平地等效速度。给定 τ 时模型是线性的，直接解最小二乘，τ 在网格上搜索。当天偏移吸收气温、疲劳、睡眠、佩戴松紧等当天因素，并向 0 收缩。各时期的斜率和漂移向全部数据的拟合收缩，避免数据少的时期曲线乱弯。</p>
+<p>心率漂移（同配速下心率随时间缓慢上升）主要来自体温升高、出汗导致的血浆量下降和每搏输出量下降（Coyle 与 González-Alonso，2001）。气温影响很大（Ely 等，2007），但 TCX 里没有温度，季节性的热会算进“时期水平”，所以夏天的时期看起来偏弱。</p>
+<h3>从心率到成绩</h3>
+<p>有氧估计：%储备心率 ≈ %储备摄氧量（Swain 与 Leutholtz，1997），用模型在 60%–92% 储备心率范围内的配速，借 Daniels 的跑步耗氧公式反推“跑步 VO2max”，口径和 VDOT 一致。这个换算受最大心率、静息心率和个人差异影响，所以再用实测段落标定一个系数（数据充足时期的“实测 VDOT / 心率推算 VDOT”的中位数）。</p>
+<p>当前能力取有氧估计和近 12 周 3 km 以上最佳段落中的较高者，再用 Daniels 与 Gilbert（1979）的 VDOT 公式换成各距离的成绩。长距离还取决于耐力（Joyner 与 Coyle 2008 的三要素之外，近年称为“耐久性”）：10 km 以上按 Tanda（2011）用近 8 周跑量和平均训练配速预测的全马成绩放慢。Riegel 公式（指数 1.06）对周跑量少的业余跑者全马偏乐观（Vickers 与 Vertosick，2016），这里不直接用。</p>
+<h3>步频与步幅</h3>
+<p>把每次路跑切成 10 秒一块，只留平路（坡度 3% 以内）、在跑、步频读数正常的块。步幅 = 速度 ÷ 步频。比较“同配速”时用两个固定的速度档：慢跑档围着全部数据速度的 30 百分位，快跑档围着 90 百分位。看跑久了步频掉不掉时，先按“速度每快 1 m/s 步频涨多少”把步频折算到同一配速，再比较前 1/3 和后 1/3。手表步频的分辨率是 2 步/分，一两步的差别不必当真。</p>
+<h3>局限</h3>
+<ul><li>没有校正气温和海拔。</li><li>“肌肉耐力”没法从心率和配速直接测，只能用漂移、解耦、跑量这些代理指标。</li><li>预测的前提是按目标比赛专门训练、比赛日状态正常；数据少的时期（断开处）不给预测。</li><li>腕式光电心率在间歇、冬天、出汗少时容易失锁，单次检查图里能看到。</li></ul>
+<h3>参考文献</h3>
+<ol class="refs">
+<li>Minetti AE, Moia C, Roi GS, Susta D, Ferretti G. Energy cost of walking and running at extreme uphill and downhill slopes. J Appl Physiol. 2002;93(3):1039–1046. doi:10.1152/japplphysiol.01177.2001</li>
+<li>Coyle EF, González-Alonso J. Cardiovascular drift during prolonged exercise: new perspectives. Exerc Sport Sci Rev. 2001. doi:10.1249/00003677-200104000-00009</li>
+<li>Ely MR, Cheuvront SN, Roberts WO, Montain SJ. Impact of weather on marathon-running performance. Med Sci Sports Exerc. 2007. doi:10.1249/mss.0b013e31802d3aba</li>
+<li>Tanda G. Prediction of marathon performance time on the basis of training indices. J Hum Sport Exerc. 2011;6(3):511–520. doi:10.4100/jhse.2011.63.05</li>
+<li>Joyner MJ, Coyle EF. Endurance exercise performance: the physiology of champions. J Physiol. 2008;586:35–44. doi:10.1113/jphysiol.2007.143834</li>
+<li>Vickers AJ, Vertosick EA. An empirical study of race times in recreational endurance runners. BMC Sports Sci Med Rehabil. 2016;8. doi:10.1186/s13102-016-0052-y</li>
+<li>Swain DP, Leutholtz BC. Heart rate reserve is equivalent to %VO2 reserve, not to %VO2max. Med Sci Sports Exerc. 1997.（未能联网核对）</li>
+<li>Daniels J, Gilbert J. Oxygen Power: Performance Tables for Distance Runners. 1979.（未能联网核对；公式算出的成绩和 Daniels 的 VDOT 表对得上，见测试）</li>
+<li>Riegel PS. Athletic records and human endurance. American Scientist. 1981.（未能联网核对）</li>
+</ol>
+<p class="muted">前 6 条的题名、期刊、年份用 Crossref 核对过。Minetti 的多项式系数和 Tanda 的公式系数是凭记忆写的，没有对照原文。</p>
+</details>`;
+}
+
+exports.render = render;
+exports.formHtml = formHtml;
+exports.detailHtml = detailHtml;
+exports.methodsHtml = methodsHtml;
+
+};
+// ---- ui/main.js ----
+__defs["ui/main.js"] = function (exports) {
+// 页面入口：管状态、接事件、调用核心分析，再整页重新渲染。
+
+const { loadInputs } = __req("core/files.js");
+const { analyze } = __req("core/analysis.js");
+const { buildReport } = __req("core/report.js");
+const { render } = __req("ui/view.js");
+
+const later = (fn) => new Promise((resolve, reject) => setTimeout(() => Promise.resolve().then(fn).then(resolve, reject), 0));
+
+function createApp({ window, document }) {
+  const root = document.getElementById('app');
+  const state = {
+    phase: 'idle',
+    progress: null,
+    error: '',
+    note: '',
+    acts: [],
+    all: [],
+    skipped: [],
+    res: null,
+    report: null,
+    settings: { hrMax: '', hrRest: 55, windowDays: 42, excludeEfforts: [] },
+    selected: null,
+    detailId: null,
+    filter: 'road',
+  };
+
+  const draw = () => {
+    root.innerHTML = render(state);
+  };
+
+  function analysisOptions() {
+    const s = state.settings;
+    const hrMax = Number(s.hrMax);
+    return {
+      hrMax: s.hrMax !== '' && Number.isFinite(hrMax) && hrMax > 0 ? hrMax : NaN,
+      hrRest: Number(s.hrRest) || 55,
+      windowDays: Number(s.windowDays) || 42,
+      excludeEfforts: s.excludeEfforts,
+    };
+  }
+
+  function rebuild() {
+    // 去重后的活动，加上读不了的那些（让用户知道有文件没读进来）
+    const shown = state.acts.concat(state.all.filter((a) => !a.ok));
+    state.report = buildReport(shown, state.res, { selected: state.selected });
+  }
+
+  async function runAnalysis() {
+    state.progress = { stage: 'analyze', done: 0, total: 0 };
+    if (!state.res) {
+      state.phase = 'loading';
+      draw();
+    } else {
+      state.note = '正在重新计算……';
+      draw();
+    }
+    await later(() => {
+      state.res = analyze(state.acts, analysisOptions());
+      state.selected = null;
+      rebuild();
+    });
+    state.phase = 'ready';
+    state.note = state.res.roads.length ? '' : '没有找到路跑活动。';
+    draw();
+  }
+
+  async function load(files) {
+    const list = Array.from(files || []);
+    if (!list.length) return;
+    state.phase = 'loading';
+    state.error = '';
+    state.progress = { done: 0, total: 0, name: '' };
+    state.res = null;
+    state.detailId = null;
+    draw();
+    try {
+      let last = 0;
+      const out = await loadInputs(list, (done, total, name) => {
+        state.progress = { done, total, name };
+        const now = Date.now();
+        if (now - last > 80 || done === total) {
+          last = now;
+          draw();
+        }
+      });
+      if (!out.all.length) throw new Error('没有找到 TCX 文件。请选高驰导出的 zip，或者 .tcx 文件。');
+      state.acts = out.acts;
+      state.all = out.all;
+      state.skipped = out.skipped;
+      await runAnalysis();
+    } catch (e) {
+      state.phase = 'error';
+      state.error = e && e.message ? e.message : String(e);
+      draw();
+    }
+  }
+
+  function readSettings() {
+    const form = root.querySelector('[data-form="settings"]');
+    if (!form) return;
+    for (const name of ['hrMax', 'hrRest', 'windowDays']) {
+      const el = form.querySelector(`[name="${name}"]`);
+      if (el) state.settings[name] = el.value;
+    }
+  }
+
+  const actions = {
+    pick: () => root.querySelector('#file-input')?.click(),
+    'pick-dir': () => root.querySelector('#dir-input')?.click(),
+    recompute: () => {
+      readSettings();
+      return runAnalysis();
+    },
+    period: (data) => {
+      const i = Number(data.i);
+      const cur = state.selected || state.report.selected.slice();
+      const at = cur.indexOf(i);
+      if (at >= 0) cur.splice(at, 1);
+      else cur.push(i);
+      cur.sort((a, b) => a - b);
+      state.selected = cur.length ? cur : null;
+      rebuild();
+      draw();
+    },
+    'reset-periods': () => {
+      state.selected = null;
+      rebuild();
+      draw();
+    },
+    exclude: (data) => {
+      if (!state.settings.excludeEfforts.includes(data.key)) state.settings.excludeEfforts.push(data.key);
+      return runAnalysis();
+    },
+    unexclude: (data) => {
+      state.settings.excludeEfforts = state.settings.excludeEfforts.filter((k) => k !== data.key);
+      return runAnalysis();
+    },
+    detail: (data) => {
+      state.detailId = state.detailId === data.id ? null : data.id;
+      draw();
+      const el = root.querySelector('.detail');
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    },
+    'close-detail': () => {
+      state.detailId = null;
+      draw();
+    },
+    filter: (data) => {
+      state.filter = data.v;
+      draw();
+    },
+  };
+
+  root.addEventListener('click', (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!el || el.disabled) return;
+    const fn = actions[el.dataset.act];
+    if (fn) fn(el.dataset);
+  });
+  root.addEventListener('change', (ev) => {
+    const t = ev.target;
+    if (t && (t.id === 'file-input' || t.id === 'dir-input')) load(t.files);
+  });
+  root.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+  });
+  root.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    if (ev.dataTransfer && ev.dataTransfer.files) load(ev.dataTransfer.files);
+  });
+
+  draw();
+  const app = { state, load, actions, draw };
+  window.__roadrun = app;
+  return app;
+}
+
+if (typeof document !== 'undefined' && typeof window !== 'undefined' && document.getElementById('app')) {
+  createApp({ window, document });
+}
+
+exports.createApp = createApp;
+
+};
+__req("ui/main.js");
+})();</script>
+</body>
+</html>

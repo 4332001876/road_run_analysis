@@ -1,0 +1,204 @@
+// 把 analyze() 的结果整理成页面要显示的东西。纯数据，不碰 DOM，可以在 Node 里测。
+
+import { speedAtHr, supportedRange, simulateRun, runSegments } from './hrmodel.js';
+import { DISTANCES, EFFORT_DISTANCES } from './perf.js';
+import { backtest, localDay } from './analysis.js';
+import { formReport, periodRange } from './form.js';
+
+const DAY = 86400e3;
+export const HR_GRID = [130, 135, 140, 145, 150, 155, 160, 165, 170, 175, 180];
+
+/** 活动类型的中文名。 */
+export const KIND_LABEL = { road: '路跑', trail: '越野/爬山', indoor: '室内/无 GPS', other: '其它' };
+
+/** 时期的“心率→配速”表：只在模型有数据支撑的速度范围内给值，T 为已跑小时数。 */
+export function hrPaceRow(model, T = 0) {
+  const [lo, hi] = supportedRange(model);
+  return HR_GRID.map((hr) => {
+    const v = speedAtHr(model, hr, T, 1.5, 7);
+    const inRange = Number.isFinite(v) && v >= lo - 0.05 && v <= hi + 0.05;
+    return { hr, v, inRange };
+  });
+}
+
+/** 曲线：在支撑范围内每隔 1 bpm 一个点 [hr, v]。 */
+export function hrPaceCurve(model, T = 0) {
+  const [lo, hi] = supportedRange(model);
+  const out = [];
+  for (let hr = 100; hr <= 200; hr++) {
+    const v = speedAtHr(model, hr, T, 1.5, 7);
+    if (Number.isFinite(v) && v >= lo && v <= hi) out.push([hr, v]);
+  }
+  return out;
+}
+
+/**
+ * 默认对比的时期：数据充足的点里，每隔约 gapDays 天取一个，最后一个一定取。
+ * 返回 timeline 下标。
+ */
+export function defaultPeriods(timeline, { gapDays = 56, minRuns = 6, minHours = 4, max = 5 } = {}) {
+  const good = timeline.map((p, i) => [p, i]).filter(([p]) => p.ok && p.nRuns >= minRuns && p.runHours >= minHours);
+  if (!good.length) {
+    const any = timeline.map((p, i) => [p, i]).filter(([p]) => p.ok);
+    return any.length ? [any[any.length - 1][1]] : [];
+  }
+  const picked = [];
+  let lastMs = -Infinity;
+  for (const [p, i] of good) {
+    if (p.endMs - lastMs >= gapDays * DAY) {
+      picked.push(i);
+      lastMs = p.endMs;
+    }
+  }
+  const lastGood = good[good.length - 1][1];
+  if (picked[picked.length - 1] !== lastGood) {
+    if (timeline[lastGood].endMs - timeline[picked[picked.length - 1]].endMs < (gapDays / 2) * DAY) picked.pop();
+    picked.push(lastGood);
+  }
+  return picked.slice(-max);
+}
+
+/** 最近一个能给出预测的时间线点。 */
+export function latestPoint(timeline) {
+  for (let i = timeline.length - 1; i >= 0; i--) if (timeline[i].ok && Number.isFinite(timeline[i].vdot)) return i;
+  return -1;
+}
+
+/** 各距离的历史最佳（训练里的段落，不一定是全力）。 */
+export function personalBests(res) {
+  const out = [];
+  for (const m of EFFORT_DISTANCES) {
+    const list = res.efforts.filter((e) => e.m === m).sort((a, b) => a.timeS - b.timeS);
+    if (list.length) out.push({ m, best: list[0], top: list.slice(0, 3) });
+  }
+  return out;
+}
+
+/** 活动列表的行，按开始时间排序（读不了的放最后）。 */
+export function activityRows(acts, tz) {
+  const sorted = acts.slice().sort((x, y) => (x.ok && y.ok ? x.startMs - y.startMs : x.ok ? -1 : y.ok ? 1 : 0));
+  return sorted.map((a) => {
+    if (!a.ok) return { id: a.id, file: a.file, ok: false, why: a.why };
+    const s = a.summary;
+    return {
+      id: a.id,
+      file: a.file,
+      ok: true,
+      day: localDay(a.startMs, tz),
+      time: new Date(a.startMs + tz * 60e3).toISOString().slice(11, 16),
+      kind: a.kind,
+      kindLabel: KIND_LABEL[a.kind] || a.kind,
+      kindWhy: a.kindWhy,
+      km: s.distance / 1000,
+      recS: s.recS,
+      vRun: s.vRun,
+      hrRun: s.hrRun,
+      up: s.up,
+      decoupling: a.decoupling ? a.decoupling.pct : NaN,
+      repairs: Object.values(a.repairs || {}).reduce((x, y) => x + y, 0),
+    };
+  });
+}
+
+/** 整体概况。 */
+export function overview(acts, res) {
+  const byKind = {};
+  let repaired = 0;
+  let points = 0;
+  let failed = 0;
+  for (const a of acts) {
+    if (!a.ok) {
+      failed++;
+      continue;
+    }
+    byKind[a.kind] = (byKind[a.kind] || 0) + 1;
+    points += a.points || 0;
+    for (const v of Object.values(a.repairs || {})) repaired += v;
+  }
+  const roads = res.roads;
+  return {
+    total: acts.length,
+    failed,
+    byKind,
+    points,
+    repaired,
+    from: roads.length ? localDay(roads[0].startMs, res.opts.tzOffsetMin) : '',
+    to: roads.length ? localDay(roads[roads.length - 1].startMs, res.opts.tzOffsetMin) : '',
+    hrMax: res.hrMax,
+    hrMaxEstimated: !Number.isFinite(res.opts.hrMax),
+    hrRest: res.hrRest,
+    tau: res.tau,
+    k: res.anchor ? res.anchor.k : NaN,
+    calibrationPoints: res.anchor ? res.anchor.n : 0,
+  };
+}
+
+/** 单次路跑的检查图数据：实测心率、模型心率、等效速度，按秒。模型取这次跑步所在时期的。 */
+export function runDetail(res, act) {
+  const point = res.timeline.find((p) => p.ok && p.endMs >= act.startMs + 1) || [...res.timeline].reverse().find((p) => p.ok);
+  const n = act.n;
+  const model = new Float32Array(n).fill(NaN);
+  let u = NaN;
+  if (point && act.kind === 'road') {
+    const run = runSegments(act, act.id);
+    const sim = simulateRun(point.model, run);
+    u = sim.u;
+    run.segs.forEach((s, si) => {
+      for (let k = 0; k < s.v.length; k++) model[s.start + k] = sim.hr[si][k];
+    });
+  }
+  return { n, hr: act.hr, veq: act.veq, v: act.v, alt: act.altS, cad: act.cad, cadScale: act.summary.cadScale, model, u, period: point ? point.day : '', tau: res.tau };
+}
+
+/** 步频部分：按选中的时期算，并给每次跑步补上本地日期。 */
+function formWithDays(res, sel) {
+  const form = formReport(
+    res.roads,
+    sel.map((i) => periodRange(res.timeline[i].endMs, res.opts.windowDays)),
+  );
+  if (form) for (const r of form.perRun) r.day = localDay(r.startMs, res.opts.tzOffsetMin);
+  return form;
+}
+
+/**
+ * 页面主体要的全部数据。selected 为要对比的时间线下标（不传就用默认）。
+ */
+export function buildReport(acts, res, { selected } = {}) {
+  const tl = res.timeline;
+  const sel = selected && selected.length ? selected : defaultPeriods(tl);
+  const li = latestPoint(tl);
+  const latest = li >= 0 ? tl[li] : null;
+  const periods = sel.map((i) => {
+    const p = tl[i];
+    return {
+      index: i,
+      day: p.day,
+      fromDay: localDay(p.endMs - res.opts.windowDays * DAY, res.opts.tzOffsetMin),
+      nRuns: p.nRuns,
+      runHours: p.runHours,
+      vdot: p.vdot,
+      vdotAerobic: p.vdotAerobic,
+      drift: p.drift,
+      tau: res.tau,
+      rows: p.model ? hrPaceRow(p.model) : [],
+      rowsLate: p.model ? hrPaceRow(p.model, 1) : [],
+      curve: p.model ? hrPaceCurve(p.model) : [],
+      range: p.model ? supportedRange(p.model) : [NaN, NaN],
+      predictions: p.predictions,
+    };
+  });
+  return {
+    overview: overview(acts, res),
+    latestIndex: li,
+    latest,
+    distances: DISTANCES,
+    periods,
+    selected: sel,
+    timeline: tl,
+    pbs: personalBests(res),
+    backtest: backtest(res),
+    activities: activityRows(acts, res.opts.tzOffsetMin),
+    decouplings: res.roads.filter((a) => a.decoupling).map((a) => ({ id: a.id, day: localDay(a.startMs, res.opts.tzOffsetMin), startMs: a.startMs, ...a.decoupling })),
+    form: formWithDays(res, sel),
+  };
+}

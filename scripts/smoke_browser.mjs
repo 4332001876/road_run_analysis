@@ -1,0 +1,116 @@
+// 浏览器冒烟：用本机 Chrome（无头）打开 dist 里的成品，喂真实的导出 zip，等分析完截几张图。
+// 只往 tmp/screens 写截图和 Chrome 配置目录，不删东西。
+//   node build.mjs && node scripts/smoke_browser.mjs [zip 路径]
+import { spawn } from 'node:child_process';
+import { writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { OUT_FILE } from '../build.mjs';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const OUT = path.join(ROOT, 'tmp', 'screens');
+mkdirSync(OUT, { recursive: true });
+const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const PORT = 9341;
+const zip = process.argv[2] || path.join(ROOT, 'tmp', readdirSync(path.join(ROOT, 'tmp')).find((f) => f.endsWith('.zip')));
+
+const profile = path.join(ROOT, 'tmp', 'chrome-profile');
+mkdirSync(profile, { recursive: true });
+const proc = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
+
+let info = null;
+for (let i = 0; i < 100 && !info; i++) {
+  await new Promise((r) => setTimeout(r, 200));
+  try {
+    info = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+  } catch {
+    info = null;
+  }
+}
+if (!info) {
+  proc.kill();
+  throw new Error('Chrome 没有启动');
+}
+const ws = new WebSocket(info.find((t) => t.type === 'page').webSocketDebuggerUrl);
+await new Promise((res, rej) => ((ws.onopen = res), (ws.onerror = () => rej(new Error('ws')))));
+let id = 0;
+const pending = new Map();
+const logs = [];
+ws.onmessage = (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) {
+    const { res, rej } = pending.get(m.id);
+    pending.delete(m.id);
+    m.error ? rej(new Error(m.error.message)) : res(m.result);
+  } else if (m.method === 'Runtime.exceptionThrown') logs.push('[异常] ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
+  else if (m.method === 'Runtime.consoleAPICalled') logs.push(`[console.${m.params.type}] ` + m.params.args.map((a) => a.value ?? a.description).join(' '));
+};
+const send = (method, params = {}) =>
+  new Promise((res, rej) => {
+    const i = ++id;
+    pending.set(i, { res, rej });
+    ws.send(JSON.stringify({ id: i, method, params }));
+  });
+const evaluate = async (expression) => {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+  return r.result.value;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const shot = async (name, full = false) => {
+  let clip;
+  if (full) {
+    const m = await send('Page.getLayoutMetrics');
+    clip = { x: 0, y: 0, width: m.cssContentSize.width, height: Math.min(m.cssContentSize.height, 9000), scale: 1 };
+  }
+  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full, ...(clip ? { clip } : {}) });
+  writeFileSync(path.join(OUT, name), Buffer.from(r.data, 'base64'));
+  console.log('截图', path.join(OUT, name));
+};
+
+try {
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('DOM.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: pathToFileURL(OUT_FILE).href });
+  for (let i = 0; i < 50 && (await evaluate('document.readyState')) !== 'complete'; i++) await sleep(100);
+  await shot('0_landing.png');
+  const { root } = await send('DOM.getDocument');
+  const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#file-input' });
+  const t0 = Date.now();
+  await send('DOM.setFileInputFiles', { nodeId, files: [zip] });
+  for (let i = 0; i < 600; i++) {
+    const phase = await evaluate('window.__roadrun.state.phase');
+    if (phase === 'ready' || phase === 'error') break;
+    await sleep(200);
+  }
+  const summary = await evaluate(`(() => { const s = window.__roadrun.state; return { phase: s.phase, error: s.error, acts: s.acts.length, roads: s.res && s.res.roads.length, hrMax: s.res && s.res.hrMax, periods: s.report && s.report.periods.length, svgs: document.querySelectorAll('svg.chart').length }; })()`);
+  console.log(`载入+分析 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`, summary);
+  await shot('1_report_full.png', true);
+  // 步频板块单独截一张（整页图缩小后看不清）
+  await evaluate(`document.querySelector('section.form').scrollIntoView()`);
+  await sleep(200);
+  await shot('4_form.png');
+  // 打开一次跑步的检查图
+  await evaluate(`document.querySelector('tr[data-act="detail"]').click()`);
+  await sleep(300);
+  await evaluate(`document.querySelector('.detail').scrollIntoView()`);
+  await shot('2_detail.png');
+  // 点时间线上的一个点
+  const n = await evaluate(`(() => { const d = document.querySelectorAll('circle[data-act="period"]'); d[Math.floor(d.length / 3)].dispatchEvent(new MouseEvent('click', { bubbles: true })); return window.__roadrun.state.report.periods.length; })()`);
+  console.log('点时期后对比数', n);
+  // 窄屏
+  await send('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: true });
+  await evaluate('window.scrollTo(0, 0)');
+  await sleep(200);
+  await shot('3_narrow.png');
+} finally {
+  if (logs.length) console.log(logs.join('\n'));
+  try {
+    await send('Browser.close');
+  } catch {
+    /* 已经关了 */
+  }
+  proc.kill();
+}
