@@ -111,6 +111,17 @@ try {
     requestAnimationFrame(tick);
   })`);
   console.log('滚动时帧率', scrollFps);
+  // 回到顶上歇一秒再量一次：分清是刚重画完那一下慢，还是长卷在屏幕上时一直慢
+  await evaluate('window.scrollTo(0, 0)');
+  await sleep(1500);
+  const idleFps = await evaluate(`new Promise((done) => {
+    let frames = 0;
+    const t0 = performance.now();
+    const tick = () => { frames++; if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else done(Math.round((frames * 1000) / (performance.now() - t0))); };
+    requestAnimationFrame(tick);
+  })`);
+  const paintMs = await evaluate(`(() => { const c = document.createElement('canvas'); const app = window.__roadrun; const old = document.querySelector('canvas.scroll-paint'); const t = performance.now(); old.dataset.key = 'x'; app.draw(); const fresh = document.querySelector('canvas.scroll-paint'); fresh.getContext('2d').getImageData(0, 0, 1, 1); return Math.round(performance.now() - t); })()`);
+  console.log('长卷在屏幕上静置时帧率', idleFps, '；整页重画并重新画一遍油画（毫秒）', paintMs);
   await shot('1_report_full.png', true);
   // 单张图按实际大小截（整页图缩小后看不清）；scale 是放大倍数
   const shotEl = async (sel, name, { scale = 1, part = null } = {}) => {
@@ -121,33 +132,43 @@ try {
     writeFileSync(path.join(OUT, name), Buffer.from(res.data, 'base64'));
     console.log('截图', path.join(OUT, name));
   };
-  await shotEl('section.current .chart-wrap', '7_ability.png');
-  await shotEl('section.current .chart-wrap', '7_ability_zoom.png', { scale: 2, part: [0.3, 0.1, 0.5, 0.75] });
+  await shotEl('figure.handscroll', '13_scroll.png');
+  await shotEl('.scroll-stage', '13_scroll_zoom_a.png', { scale: 2, part: [0.22, 0, 0.5, 1] });
+  await shotEl('.scroll-stage', '13_scroll_zoom_b.png', { scale: 2, part: [0.55, 0, 0.45, 1] });
+  await shotEl('.scroll-stage', '13_scroll_bank.png', { scale: 2.5, part: [0.05, 0.72, 0.5, 0.26] });
+  await shotEl('section.moment', '7_moment.png');
   await shotEl('section.periods .chart-wrap', '8_hrpace.png');
-  await shotEl('section.endurance .trio', '9_endurance.png');
   await shotEl('section.form svg.strides', '10_strides.png');
-  await shotEl('section.form svg.strides', '10_strides_zoom.png', { scale: 2, part: [0, 0, 0.5, 1] });
-  await shotEl('section.trend .chart-wrap', '12_vdot_zoom.png', { scale: 2.5, part: [0.3, 0.05, 0.4, 0.6] });
   await shotEl('section.form .duo', '11_form_curves.png');
+  // 把游标挪到大约三分之一处的那一周：下面变成“那时”对“现在”
+  const picked = await evaluate(`(() => { const w = document.querySelectorAll('.weeks rect'); const r = w[Math.floor(w.length / 3)]; r.dispatchEvent(new MouseEvent('click', { bubbles: true })); const s = window.__roadrun.state; return { cursor: s.cursor, periods: s.report.periods.length, canvas: !!document.querySelector('canvas.scroll-paint') }; })()`);
+  console.log('挪游标后', picked);
+  await evaluate('window.scrollTo(0, 0)');
+  await sleep(200);
+  await shot('14_compare_top.png');
+  await shotEl('section.moment', '14_compare_moment.png');
+  await shotEl('section.periods', '14_compare_hrpace.png');
+  // 展开其它指标
+  await evaluate(`document.querySelector('button[data-k="strips"]').click()`);
+  await sleep(200);
+  await shotEl('.strips', '15_strips.png');
+  await evaluate(`document.querySelector('button[data-k="strips"]').click()`);
+  await evaluate(`document.querySelector('button[data-act="now"]').click()`);
+  await evaluate(`document.querySelector('button[data-k="back"]').click()`);
+  await sleep(200);
   // 报告开头（卷首图 + 前两章）按实际大小截一张
   await evaluate('window.scrollTo(0, 0)');
   await sleep(200);
   await shot('5_top.png');
-  await evaluate(`document.querySelector('section.trend').scrollIntoView()`);
+  await evaluate(`document.querySelector('.back').scrollIntoView()`);
   await sleep(200);
-  await shot('6_trend.png');
-  // 步频板块单独截一张（整页图缩小后看不清）
-  await evaluate(`document.querySelector('section.form').scrollIntoView()`);
-  await sleep(200);
-  await shot('4_form.png');
+  await shot('6_back.png');
   // 打开一次跑步的检查图
   await evaluate(`document.querySelector('tr[data-act="detail"]').click()`);
   await sleep(300);
   await evaluate(`document.querySelector('.detail').scrollIntoView()`);
   await shot('2_detail.png');
-  // 点时间线上的一个点
-  const n = await evaluate(`(() => { const d = document.querySelectorAll('circle[data-act="period"]'); d[Math.floor(d.length / 3)].dispatchEvent(new MouseEvent('click', { bubbles: true })); return window.__roadrun.state.report.periods.length; })()`);
-  console.log('点时期后对比数', n);
+
   // 窄屏
   await send('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: true });
   await evaluate('window.scrollTo(0, 0)');

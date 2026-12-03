@@ -36,14 +36,17 @@ test('首页：拖放区和选择按钮', () => {
   assert.match(html, /方法和依据/);
 });
 
-test('载入 zip → 分析 → 报告；点时期、看单次、排除段落、改设置', async () => {
+test('载入 zip → 分析 → 报告；挪游标、设对照、看单次、翻到背面排除段落、改设置', async () => {
   const page = fakePage();
   const app = createApp(page);
   assert.equal(page.window.__roadrun, app);
   await app.load([zipFile()]);
   assert.equal(app.state.phase, 'ready', app.state.error);
   let html = page.root.innerHTML;
-  for (const s of ['当前能力', '各时期能力', '不同时期：各心率能跑多快', '耐力', '步频与步幅', '训练里的最佳段落', '活动']) assert.ok(html.includes(s), s);
+  // 骨架：长卷、这一刻、两块切面；凭据和其它指标默认合着
+  for (const s of ['<figure class="handscroll">', '<h2>现在</h2>', '各心率能跑多快', '步频与步幅', '画的背面', '同一根时间轴上的其它指标']) assert.ok(html.includes(s), s);
+  for (const s of ['<h2>训练里的最佳段落</h2>', '<h2>活动</h2>', '预测比赛配速', 'name="hrMax"']) assert.ok(!html.includes(s), `${s} 默认不显示`);
+  assert.ok(!html.includes('class="plate"'), '报告页不再挂标本小图');
   // 步频板块：合成数据的步频恒为 176 步/分
   const form = app.state.report.form;
   assert.ok(form && form.curve.length >= 2);
@@ -52,35 +55,77 @@ test('载入 zip → 分析 → 报告；点时期、看单次、排除段落、
   assert.match(html, /慢跑档 \d:\d\d~\d:\d\d 的步频/);
   assert.match(html, /步频涨 -?\d+\.\d 步\/分/);
   assert.equal(app.state.acts.length, 27);
+  // 三句白话和预测表
+  assert.match(html, /现在大约能跑：5 公里 <b>\d+:\d\d<\/b>/);
   assert.match(html, /<td class="num big">\d+:\d\d/, '有预测成绩');
   assert.match(html, /依据此前 6 周的 \d+ 次路跑/);
   assert.match(html, /<tr class="caveat"><td>全马<\/td>.*?只是理论值/s, '这份数据周跑量很小，全马预测要带提示');
   assert.ok((html.match(/<svg/g) || []).length >= 5);
 
-  // 点时间线上的点：加入对比
-  const before = app.state.report.periods.length;
-  const dot = html.match(/<circle class="dot clickable[^"]*"[^>]*data-act="period" data-i="(\d+)"/);
-  const i = Number(dot[1]);
-  const wasSelected = app.state.report.selected.includes(i);
-  page.click(new RegExp(`<circle[^>]*data-act="period" data-i="${i}"[^>]*>`));
-  assert.equal(app.state.report.periods.length, before + (wasSelected ? -1 : 1));
-  page.click(/<button[^>]*data-act="reset-periods"[^>]*>/);
-  assert.equal(app.state.selected, null);
+  // 游标一开始停在现在，只有一个时刻
+  const latest = app.state.report.latestIndex;
+  assert.equal(app.state.report.cursorIndex, latest);
+  assert.deepEqual(app.state.report.periods.map((p) => p.index), [latest]);
+  assert.match(html, /<span class="when"[^>]*>现在<small>截至 \d{4}-\d\d-\d\d<\/small><\/span>/);
+  const weeks = [...html.matchAll(/<rect[^>]*data-act="cursor" data-i="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.ok(weeks.length >= 2 && weeks.at(-1) === latest, `${weeks.length} 个能停的周`);
 
-  // 单次检查
-  page.click(/<tr class="clickable[^"]*" data-act="detail" data-id="[^"]+"[^>]*>/);
+  // 点画上最早的那一周：下面换成那一周，并和现在并排比
+  const i = weeks[0];
+  page.click(new RegExp(`<rect[^>]*data-act="cursor" data-i="${i}"[^>]*>`));
+  assert.equal(app.state.cursor, i);
+  assert.equal(app.state.report.cursorIndex, i);
+  assert.deepEqual(app.state.report.periods.map((p) => p.index), [latest, i]);
+  assert.equal(app.state.report.ability.preds[0].time, app.state.res.timeline[i].predictions[app.state.report.ability.preds[0].key].time, '能力曲线换成了那一周的');
   html = page.root.innerHTML;
-  assert.match(html, /class="detail"/);
+  assert.match(html, /<h2>那时 · 截至 \d{4}-\d\d-\d\d<\/h2>/);
+  assert.match(html, /比<span[^>]*>现在<\/span>：5 公里[快慢] \d+:\d\d（\d+:\d\d 对 \d+:\d\d）/);
+  assert.match(html, /<th style="[^"]*">现在<\/th><th>区间<\/th>/, '预测表多出对照那一列');
+  assert.match(html, /比现在<br><small>每公里<\/small><\/th>/, '心率表多出相差那一列');
+  assert.equal(html.match(/<g class="cursors">.*?<\/g>/s)[0].match(/<line /g).length, 2, '画上两根游标');
+  // 往后挪一周；把这一周设为对照；回到现在——变成“现在”对“那一周”
+  page.click(/<button[^>]*data-act="step" data-d="1"[^>]*>/);
+  assert.equal(app.state.report.cursorIndex, weeks[1]);
+  if (weeks[1] !== latest) {
+    page.click(/<button[^>]*data-act="pin"[^>]*>/);
+    assert.equal(app.state.ref, weeks[1]);
+    assert.deepEqual(app.state.report.periods.map((p) => p.index), [weeks[1]]);
+    page.click(/<button[^>]*data-act="now"[^>]*>/);
+    assert.equal(app.state.cursor, null);
+    assert.deepEqual(app.state.report.periods.map((p) => p.index), [weeks[1], latest]);
+    page.click(/<button[^>]*data-act="unpin"[^>]*>/);
+  }
+  assert.equal(app.state.ref, null);
+  assert.deepEqual(app.state.report.periods.map((p) => p.index), [latest]);
+  // 停不了的周（数据不足）点了没反应
+  app.actions.cursor({ i: -1 });
+  app.actions.cursor({ i: 99999 });
+  assert.equal(app.state.cursor, null);
+
+  // 点画上的一朵花：那次跑步的检查图出现在长卷下面
+  page.click(/<circle[^>]*data-act="detail" data-id="[^"]+"[^>]*>/);
+  html = page.root.innerHTML;
+  assert.match(html, /<\/figure>\s*<div class="detail">/, '检查图紧跟在长卷后面');
   assert.match(html, /模型（/);
   assert.match(html, /步频 步\/分/, '单次检查里有步频曲线');
   page.click(/<button[^>]*data-act="close-detail"[^>]*>/);
   assert.equal(page.root.innerHTML.includes('class="detail"'), false);
 
-  // 全部活动
+  // 展开同一根时间轴上的其它指标
+  page.click(/<button[^>]*data-act="toggle" data-k="strips"[^>]*>/);
+  html = page.root.innerHTML;
+  for (const s of ['预测比赛配速', '心率漂移 bpm/小时', '每次跑步在固定配速档的步频']) assert.ok(html.includes(s), s);
+  page.click(/<button[^>]*data-act="toggle" data-k="strips"[^>]*>/);
+  assert.ok(!page.root.innerHTML.includes('预测比赛配速'));
+
+  // 翻到背面：最佳段落、活动、设置
+  page.click(/<button[^>]*data-act="toggle" data-k="back"[^>]*>/);
+  html = page.root.innerHTML;
+  for (const s of ['<h2>训练里的最佳段落</h2>', '<h2>活动</h2>', 'name="hrMax"', '方法和依据']) assert.ok(html.includes(s), s);
   page.click(/<input[^>]*data-act="filter" data-v="all"[^>]*>/);
   assert.equal(app.state.filter, 'all');
 
-  // 排除一个段落后重新分析
+  // 排除一个段落后重新分析（背面还开着）
   const key = page.root.innerHTML.match(/data-act="exclude" data-key="([^"]+)"/)[1];
   await app.actions.exclude({ key });
   assert.deepEqual(app.state.settings.excludeEfforts, [key]);

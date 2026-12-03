@@ -119,6 +119,51 @@ input:focus, select:focus, button:focus-visible { outline: 1px dotted var(--sage
   margin-top: 8px; text-align: center; font-size: 11.5px; letter-spacing: 0.32em; color: var(--ink-faint);
 }
 
+/* ── 长卷 ───────────────────────────────────────────────────────── */
+/* 油画在 canvas 上，读数的墨线和刻度是叠在上面的一层 SVG，两层用同一份坐标 */
+
+/* 外层叫 handscroll：.scroll 这个名字已经给活动表的滚动框用了 */
+.handscroll { margin: 0 0 30px; }
+.scroll-stage { position: relative; }
+/* 画布的纹理：纸纹用正片叠底压在颜料上（只盖画框里面：画框在 1040×506 的画面里是 50…1028 × 10…472），在墨线的下面 */
+.scroll-stage::before {
+  content: ''; position: absolute; pointer-events: none;
+  left: 4.808%; top: 1.976%; width: 94.038%; height: 91.304%;
+  background-image: var(--fibre); mix-blend-mode: multiply; opacity: 0.9;
+}
+.scroll-paint { display: block; width: 100%; height: auto; }
+.scroll-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.scroll-ink text { font-family: var(--serif); }
+.scroll-ink .guide line { stroke: rgba(255, 251, 238, 0.36); stroke-width: 1; stroke-dasharray: 1 5; }
+.scroll-ink .ridge polyline, .scroll-ink polyline.ridge { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.scroll-ink .skyline polyline { stroke: #3a3560; stroke-width: 1.5; }
+.scroll-ink .front polyline { stroke: #1f4d3d; stroke-width: 0.9; stroke-opacity: 0.8; }
+.scroll-ink .bank { stroke: #1f4a66; stroke-width: 1.2; stroke-opacity: 0.85; }
+.scroll-ink .frame { fill: none; stroke: var(--ink-soft); stroke-width: 1; }
+.scroll-ink .rule line { stroke: var(--ink-soft); stroke-width: 1; }
+.scroll-ink .rule text { fill: var(--ink-soft); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.scroll-ink .rule .unit { fill: var(--ink-faint); font-size: 10.5px; letter-spacing: 0.06em; }
+.scroll-ink .marktext, .scroll-ink .fogtext {
+  font-size: 12.5px; fill: var(--ink); font-variant-numeric: tabular-nums;
+  paint-order: stroke; stroke: rgba(251, 248, 241, 0.88); stroke-width: 3.2px; stroke-linejoin: round;
+}
+.scroll-ink .fogtext { font-size: 12px; font-style: italic; fill: var(--ink-soft); letter-spacing: 0.24em; stroke-width: 2.4px; }
+.scroll-ink .markdot { fill: var(--paper); stroke: #2c2f5e; stroke-width: 1.5; }
+/* 游标：一根实的细线，从画框顶到底 */
+.scroll-ink .cursors line { stroke-width: 1.4; stroke-opacity: 0.9; }
+.scroll-ink .cursors .marktext { font-weight: 600; }
+/* 每一周一条可点的竖条：平时看不见，鼠标移上去亮一下 */
+.scroll-ink .weeks rect { fill: transparent; cursor: pointer; }
+.scroll-ink .weeks rect:hover { fill: rgba(255, 252, 240, 0.28); }
+.scroll-ink .hits circle { fill: transparent; cursor: pointer; }
+.scroll-ink .hits circle:hover { stroke: var(--paper); stroke-width: 1.8; }
+.handscroll figcaption { margin-top: 6px; }
+.scroll-title { margin: 0 0 8px; text-align: center; font-size: 12px; letter-spacing: 0.22em; color: var(--ink-faint); }
+.scroll-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 6px 26px; font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+.scroll-key li { display: flex; gap: 9px; align-items: flex-start; }
+.scroll-key svg { flex: none; margin-top: 3px; }
+.scroll-key b { color: var(--ink); font-weight: 600; }
+
 /* ── 首页 ───────────────────────────────────────────────────────── */
 
 .landing { max-width: 900px; margin: 34px auto 90px; padding: 30px 46px 46px; }
@@ -167,7 +212,33 @@ header.top {
   box-shadow: 0 4px 0 -3px var(--rule-faint);
 }
 header.top h1 { font-size: 17px; letter-spacing: 0.18em; }
-.settings { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--ink-soft); }
+.settings { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--ink-soft); margin: 4px 0 12px; }
+/* 顶栏里的游标：往前、往后挪一周 */
+header.top > button.secondary { margin-left: auto; }
+.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
+.stepper .step { padding: 2px 9px; font-size: 12px; letter-spacing: 0; }
+.stepper .step:disabled { opacity: 0.3; cursor: default; }
+.stepper .step:disabled:hover { background: transparent; color: var(--leaf); }
+.stepper .when { font-weight: 600; letter-spacing: 0.08em; min-width: 9.5em; text-align: center; }
+.stepper .when small { margin-left: 8px; font-weight: 400; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.stepper .versus { margin-left: 8px; color: var(--ink-soft); }
+/* 可以展开、合上的标题 */
+button.fold {
+  display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--rule); border-radius: 0;
+  padding: 12px 2px; font-size: 14px; letter-spacing: 0.08em; color: var(--ink-soft); background: none;
+}
+button.fold:hover { background: none; color: var(--ink); }
+button.fold .tri { display: inline-block; width: 1.3em; color: var(--sage); }
+.strips { margin: 0 0 6px; }
+.strips.open .chart-wrap { margin: 4px 0 14px; }
+.back { margin-top: 34px; }
+.back > .muted { margin: 0 0 0 1.5em; }
+/* 这一刻的三句白话 */
+.plain { list-style: none; margin: 6px 0 18px; padding: 0; font-size: 16.5px; line-height: 1.75; }
+.plain li { margin: 2px 0; }
+.plain li + li { font-size: 14.5px; color: var(--ink-soft); }
+.plain b { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.plain small { font-size: 12.5px; }
 .settings label { letter-spacing: 0.04em; }
 
 /* ── 报告 ───────────────────────────────────────────────────────── */
@@ -396,7 +467,7 @@ details p, details li { color: var(--ink-soft); }
 @media print {
   body { background: #fff; }
   .landing, .report { box-shadow: none; background-image: none; max-width: none; margin: 0; padding: 0 8mm; }
-  .frontis::before, .frontis::after, .plate::after { display: none; }
+  .frontis::before, .frontis::after, .plate::after, .scroll-stage::before { display: none; }
   header.top { position: static; background: none; backdrop-filter: none; box-shadow: none; }
   .report section { break-inside: avoid; }
   .detail { box-shadow: none; }

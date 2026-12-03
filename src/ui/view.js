@@ -1,13 +1,20 @@
 // 页面渲染：state → HTML 字符串。纯函数，不碰 DOM，测试里直接对字符串断言。
+//
+// 页面的骨架：
+//   · 最上面是一幅长卷，画的是全部历史；上面有一根游标，停在某一周。
+//   · 游标所在的那一周是“这一刻”。下面的内容都是这一刻的切面：能跑多快、各心率的配速、步子。
+//     游标不在“对照”的那一周时，两个时刻并排比（只有两种颜色：对照是群青，游标是朱砂）。对照默认是现在。
+//   · 其余的凭据（最佳段落、回测、活动表、设置、方法）收在“画的背面”，默认合着。
 
-import { lineChart, extent, monthTicks, paceTicks, esc, inkOf, swatch, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET, TEAL } from './charts.js';
+import { lineChart, extent, monthTicks, paceTicks, esc, inkOf, swatch, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET } from './charts.js';
 import { abilityChart, strideStrip } from './plots.js';
 import { pace, duration, fixed, distance, effortName } from '../core/format.js';
 import { HR_GRID, hrPaceCurve, runDetail, KIND_LABEL } from '../core/report.js';
 import { BAND } from '../core/analysis.js';
-import { frontispiece, withPlates } from './ornaments.js';
+import { frontispiece } from './ornaments.js';
+import { scrollSvg } from './paint/scroll.js';
 
-/** 卷首图。进场动画由外层的 .enter 决定，只有首页带：报告页每次操作都整页重画，进场动画会反复播放。 */
+/** 卷首图。进场动画由外层的 .enter 决定，只有首页带。 */
 const frontis = (caption) => `<figure class="frontis">${frontispiece()}<figcaption>${caption}</figcaption></figure>`;
 
 const DAY = 86400e3;
@@ -16,6 +23,22 @@ const paceFmt = (s) => {
   return `${m}:${String(Math.round(s - m * 60)).padStart(2, '0')}`;
 };
 const secPerKm = (v) => 1000 / v;
+
+/** 对照的时刻用群青，游标所在的时刻（和对照不是同一周时）用朱砂。 */
+const REF = GLASS;
+const CUR = MADDER;
+
+/**
+ * 页面上正在看的一个或两个时刻：[{ p（报告里的时期）, color, name }]。
+ * 只有一个时，游标就停在对照上；有两个时，第一个是对照，最后一个是游标。
+ */
+export function roles(rep) {
+  const ps = rep.periods;
+  if (!ps.length) return [];
+  const name = (p) => (p.index === rep.latestIndex ? '现在' : p.day);
+  const ref = { p: ps[0], color: REF, name: name(ps[0]) };
+  return ps.length === 1 ? [ref] : [ref, { p: ps[ps.length - 1], color: CUR, name: name(ps[ps.length - 1]) }];
+}
 
 export function render(state) {
   if (state.phase === 'idle' || state.phase === 'error') return renderLanding(state);
@@ -52,218 +75,295 @@ function renderLoading(state) {
 function renderReport(state) {
   const rep = state.report;
   const res = state.res;
-  return `<header class="top">
-  <h1>路跑能力分析</h1>
-  <form class="settings" data-form="settings" onsubmit="return false">
-    <label>最大心率 <input name="hrMax" type="number" min="140" max="230" placeholder="${res.hrMax}" value="${esc(state.settings.hrMax ?? '')}"></label>
-    <label>静息心率 <input name="hrRest" type="number" min="30" max="100" value="${esc(state.settings.hrRest)}"></label>
-    <label>时期长度 <select name="windowDays">${[28, 42, 56, 84].map((d) => `<option value="${d}"${+state.settings.windowDays === d ? ' selected' : ''}>${d / 7} 周</option>`).join('')}</select></label>
-    <button type="button" data-act="recompute">重新计算</button>
-    <button type="button" data-act="pick" class="secondary">换数据</button>
-  </form>
-  ${fileInputs()}
-</header>
+  return `${topBar(state)}
 <main class="report">
-${frontis('卷首 · 温室、园圃与标本')}
+${scrollHtml(state)}
 ${state.note ? `<p class="note">${esc(state.note)}</p>` : ''}
-${overviewHtml(rep, state)}
-${withPlates(
-  [currentHtml(rep, res), trendHtml(rep, res), periodsHtml(rep, res), enduranceHtml(rep, res), formHtml(rep, res), pbHtml(rep, state), backtestHtml(rep), activitiesHtml(rep, state)].join('\n'),
-)}
-<section class="about">${methodsHtml()}</section>
+${state.detailId ? detailHtml(state) : ''}
+${stripsHtml(rep, res, state)}
+${momentHtml(rep, res)}
+${periodsHtml(rep, res)}
+${formHtml(rep, res)}
+${backHtml(rep, state)}
 </main>`;
 }
 
-function overviewHtml(rep, state) {
-  const o = rep.overview;
-  const kinds = Object.entries(o.byKind)
-    .map(([k, n]) => `${KIND_LABEL[k] || k} ${n}`)
-    .join('，');
-  return `<section class="overview">
-  <div class="cards">
-    <div class="card"><b>${o.byKind.road || 0}</b><span>次路跑（${esc(o.from)} ~ ${esc(o.to)}）</span></div>
-    <div class="card"><b>${o.hrMax}</b><span>最大心率${o.hrMaxEstimated ? '（从数据估计，可在上面改）' : ''}</span></div>
-    <div class="card"><b>${o.tau} 秒</b><span>心率响应时间常数 τ</span></div>
-    <div class="card"><b>${fixed(o.k, 2)}</b><span>心率推算 → 实测的标定系数（${o.calibrationPoints} 个时期）</span></div>
-  </div>
-  <p class="muted">共 ${o.total} 个活动：${esc(kinds)}${o.failed ? `，${o.failed} 个读不了` : ''}。只有路跑进入分析。清洗时修掉了 ${o.repaired.toLocaleString()} 个坏点（共 ${o.points.toLocaleString()} 个轨迹点）。${state.skipped && state.skipped.length ? `跳过了 ${state.skipped.length} 个非 TCX 文件。` : ''}</p>
-</section>`;
+/** 一个可以展开、合上的标题。合着的时候里面的东西不渲染。 */
+const fold = (key, open, text) => `<button type="button" class="fold" data-act="toggle" data-k="${key}" aria-expanded="${open}"><span class="tri">${open ? '▾' : '▸'}</span>${text}</button>`;
+const isOpen = (state, key) => !!(state.open && state.open[key]);
+
+/** 顶栏：游标在哪一周，往前往后挪一周。它一直贴在窗口顶上，往下读的时候也能换周。 */
+function topBar(state) {
+  const rep = state.report;
+  const tl = rep.timeline;
+  const cur = rep.cursorIndex;
+  const usable = (i) => tl[i] && tl[i].ok && Number.isFinite(tl[i].vdot);
+  const has = (d) => tl.some((_, i) => usable(i) && (d < 0 ? i < cur : i > cur));
+  const rs = roles(rep);
+  const pinned = rs.length && rs[0].p.index !== rep.latestIndex;
+  let stepper = '';
+  if (cur >= 0) {
+    const isNow = cur === rep.latestIndex;
+    stepper = `<div class="stepper">
+    <button type="button" class="step" data-act="step" data-d="-1"${has(-1) ? '' : ' disabled'} title="往前一周">◀</button>
+    <span class="when" style="color:${inkOf(rs.length === 2 ? CUR : REF)}">${isNow ? '现在' : '那时'}<small>截至 ${esc(tl[cur].day)}</small></span>
+    <button type="button" class="step" data-act="step" data-d="1"${has(1) ? '' : ' disabled'} title="往后一周">▶</button>
+    ${isNow ? '' : '<button type="button" class="link" data-act="now">回到现在</button>'}
+    ${rs.length === 2 ? `<span class="versus">对照：<b style="color:${inkOf(REF)}">${esc(rs[0].name)}</b></span><button type="button" class="link" data-act="pin" title="把这一周定为对照，再去挑别的周来和它比">把这一周设为对照</button>` : ''}
+    ${pinned ? '<button type="button" class="link" data-act="unpin">对照改回现在</button>' : ''}
+  </div>`;
+  }
+  return `<header class="top">
+  <h1>路跑能力分析</h1>
+  ${stepper}
+  <button type="button" data-act="pick" class="secondary">换数据</button>
+  ${fileInputs()}
+</header>`;
 }
 
-function currentHtml(rep, res) {
-  const p = rep.latest;
-  if (!p) return '<section><h2>当前能力</h2><p>最近的数据不足以拟合心率模型（需要 6 周内至少 3 次路跑、1.5 小时跑动）。</p></section>';
+/**
+ * 长卷：整份数据画成的一幅风景。油画画在 canvas 上（main.js 负责落笔），读数用的墨线、刻度、游标叠在上面。
+ * 图下面的几行是读画的办法，也是新来的人唯一需要先看的东西。
+ */
+function scrollHtml(state) {
+  const m = state.scroll;
+  if (!m) return '';
+  const rep = state.report;
+  const marks = roles(rep).map((r) => {
+    const p = rep.timeline[r.p.index];
+    return { x: m.X(p.endMs), y: m.vdot.y(p.vdot), color: r.color, label: `${r.name} ${fixed(p.vdot)}` };
+  });
+  const chip = (inner) => `<svg width="30" height="16" aria-hidden="true">${inner}</svg>`;
+  const items = [
+    [chip(`<path d="M15 1V15" stroke="${REF}" stroke-width="1.6"/><circle cx="15" cy="6" r="3" fill="#fbf8f1" stroke="${REF}" stroke-width="1.5"/>`), '<b>竖线</b>是游标，停在哪一周，下面的内容就是哪一周的。点画上别的地方，游标就过去，并和“现在”并排比。'],
+    [chip('<path d="M1 15L8 5L17 7L29 2V15Z" fill="#c3b4d8"/><path d="M1 15L8 5L17 7L29 2" fill="none" stroke="#3a3560" stroke-width="1.5"/>'), '<b>山顶的轮廓</b>是当前能力（VDOT），越高越强，刻度在左边。'],
+    [chip('<path d="M1 15L8 5L17 7L29 2V15Z" fill="#c3b4d8"/><path d="M1 15L8 10L17 11L29 8V15Z" fill="#5fa67c"/><path d="M1 15L8 10L17 11L29 8" fill="none" stroke="#1f4d3d" stroke-width="1"/>'), '<b>林线</b>是只凭心率推算的有氧能力：林子长到这个高度为止。林线以上露着山岩的那一截，是近 12 周实跑出的成绩比心率推算高出来的部分。'],
+    [chip('<circle cx="6" cy="9" r="3.4" fill="#3558d2"/><circle cx="15" cy="7" r="4.4" fill="#a652c6"/><circle cx="25" cy="9" r="3" fill="#e8391a"/>'), '<b>每朵花</b>是一次路跑：位置越高配速越快，花越大跑得越远，从蓝到红是心率从低到高。点一朵看那次跑步。'],
+    [chip('<path d="M1 9Q8 4 15 8T29 6V15H1Z" fill="#6f9fdc"/><path d="M1 9Q8 4 15 8T29 6" fill="none" stroke="#1f4a66" stroke-width="1.2"/>'), '<b>河</b>是近 8 周的平均周跑量，河面越宽跑得越多。'],
+    [chip('<rect x="1" y="2" width="13" height="12" fill="#f6e8c6"/><rect x="16" y="2" width="13" height="12" fill="#dfe1ee"/>'), '<b>天色</b>跟着季节走，夏天暖、冬天冷（天热时同样的配速心率会偏高）。<b>起雾</b>的地方是那几周跑得太少，估不出能力。'],
+  ];
+  return `<figure class="handscroll">
+  <div class="scroll-stage"><canvas class="scroll-paint" data-key="${esc(state.scrollKey ?? '')}" width="${m.W}" height="${m.H}"></canvas>${scrollSvg(m, marks)}</div>
+  <figcaption><p class="scroll-title">${m.runs} 次路跑，${esc(m.from)} 至 ${esc(m.to)}　·　时间从左往右</p>
+  <ul class="scroll-key">${items.map(([c, t]) => `<li>${c}<span>${t}</span></li>`).join('')}</ul></figcaption>
+</figure>`;
+}
+
+/**
+ * 画里放不下的几条时间序列：和长卷用同一根时间轴（左右边距一样，上下对得齐），游标的竖线也画在上面。默认合着。
+ */
+function stripsHtml(rep, res, state) {
+  const m = state.scroll;
+  if (!m) return '';
+  const open = isOpen(state, 'strips');
+  const head = fold('strips', open, '同一根时间轴上的其它指标：预测配速、心率漂移、有氧解耦、步频');
+  if (!open) return `<div class="strips">${head}</div>`;
+  const tl = rep.timeline.filter((p) => p.ok);
+  const x = { min: m.t0, max: m.t1, ticks: monthTicks(m.t0, m.t1, res.opts.tzOffsetMin) };
+  const base = { width: m.W, x, margin: { left: m.left, right: m.W - m.right }, vlines: roles(rep).map((r) => ({ x: rep.timeline[r.p.index].endMs, color: r.color })) };
+  const gap = 10 * DAY;
+  const charts = [];
+  if (tl.length) {
+    const keys = [
+      ['5k', '5 km', 5000],
+      ['10k', '10 km', 10000],
+      ['hm', '半马', 21097.5],
+      ['fm', '全马', 42195],
+    ];
+    // 全马的预测区间也要算进纵轴范围，不然色带会被图框裁掉
+    const paces = tl.flatMap((p) => [...keys.map(([k, , d]) => (p.predictions[k] ? p.predictions[k].time / (d / 1000) : NaN)), ...(p.predictions.fm ? [p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195] : [])]);
+    const [pmin, pmax] = extent(paces, 0.06);
+    charts.push(
+      lineChart({
+        ...base,
+        id: 'racepace',
+        height: 260,
+        y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km（越往上越快）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
+        series: keys.map(([k, label, d], j) => ({
+          label,
+          color: COLORS[j],
+          points: tl.map((p) => [p.endMs, p.predictions[k] ? p.predictions[k].time / (d / 1000) : NaN]),
+          band: k === 'fm' ? tl.filter((p) => p.predictions.fm).map((p) => [p.endMs, p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195]) : null,
+          gapX: gap,
+        })),
+        legend: true,
+        caption: '全马那道宽的色带是预测区间。数据不足的周（断开处）不给预测。',
+      }),
+      lineChart({
+        ...base,
+        id: 'drift',
+        height: 180,
+        y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
+        series: [{ color: OCHRE, points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
+        hlines: [{ y: 0 }],
+        caption: '漂移是模型里“每跑 1 小时，同配速心率升高多少”，越小说明长时间维持配速的能力越好（也受气温影响）。',
+      }),
+    );
+  }
+  const dc = rep.decouplings;
+  if (dc.length) {
+    charts.push(
+      lineChart({
+        ...base,
+        id: 'decouple',
+        height: 180,
+        y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
+        hlines: [{ y: 5, color: LEAF }],
+        dots: dc.map((d) => ({ x: d.startMs, y: d.pct, color: d.pct < 5 ? LEAF : MADDER, act: 'detail', data: { id: d.id }, title: `${d.day}：${fixed(d.pct)}%，${fixed(d.minutes, 0)} 分钟` })),
+        caption: '有氧解耦是 Friel 的 Pa:HR：匀速跑后半程的“配速/心率”比前半程差多少，低于 5%（绿线）一般认为有氧耐力撑得住这个时长。点圆点看那次跑步。',
+      }),
+    );
+  }
+  const f = rep.form;
+  if (f && f.curve.length) {
+    const runs = f.perRun;
+    const band = (b) => `${pace(b.lo)}~${pace(b.hi)}`;
+    const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
+    const bandDots = (key, color, name) =>
+      runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3.2, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
+    charts.push(
+      lineChart({
+        ...base,
+        id: 'cadtrend',
+        height: 200,
+        y: { min: bmin, max: bmax, label: '每次跑步在固定配速档的步频 步/分', format: (v) => v.toFixed(0) },
+        series: [{ label: `慢跑档 ${band(f.bands.easy)}`, color: GLASS, points: [] }, ...(f.bands.fast ? [{ label: `快跑档 ${band(f.bands.fast)}`, color: MADDER, points: [] }] : [])],
+        dots: [...bandDots('easy', GLASS, '慢跑档'), ...bandDots('fast', MADDER, '快跑档')],
+        legend: true,
+        caption: '同一配速下步频变了，可能是刻意调整、换鞋，也可能只是状态不同，数据分不出原因。',
+      }),
+    );
+    const lates = runs.filter((r) => r.late);
+    if (lates.length) {
+      const ds = lates.map((r) => r.late.d);
+      charts.push(
+        lineChart({
+          ...base,
+          id: 'cadlate',
+          height: 200,
+          y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，折算到同配速）' },
+          hlines: [{ y: 0 }, { y: -2, color: MADDER }],
+          dots: lates.map((r) => ({
+            x: r.startMs,
+            y: r.late.d,
+            color: r.late.d < -2 ? MADDER : LEAF,
+            act: 'detail',
+            data: { id: r.id },
+            title: `${r.day}：${r.late.d >= 0 ? '+' : ''}${fixed(r.late.d)} 步/分，同时心率 ${r.late.dHr >= 0 ? '+' : ''}${fixed(r.late.dHr, 0)}；可用 ${fixed(r.late.minutes, 0)} 分钟`,
+          })),
+          caption: '后 1/3 比前 1/3；红线以下算明显下降，通常和疲劳有关。',
+        }),
+      );
+    }
+  }
+  return `<div class="strips open">${head}${charts.join('')}</div>`;
+}
+
+/** 这一刻：三句白话、各距离的预测、能力曲线。有对照时并排给出对照的预测。 */
+function momentHtml(rep, res) {
+  const rs = roles(rep);
+  if (!rs.length) return '<section class="moment"><h2>现在</h2><p>最近的数据不足以拟合心率模型（需要 6 周内至少 3 次路跑、1.5 小时跑动）。</p></section>';
+  const cur = rs[rs.length - 1];
+  const ref = rs.length === 2 ? rs[0] : null;
+  const tl = rep.timeline;
+  const p = tl[cur.p.index];
+  const q = ref ? tl[ref.p.index] : null;
+  const isNow = cur.p.index === rep.latestIndex;
+  const usable = tl.filter((x) => x.ok && Number.isFinite(x.vdot));
+  const five = (x) => (x && x.predictions['5k'] ? x.predictions['5k'].time : NaN);
+  const delta = (a, b) => `${a < b ? '快' : '慢'} ${duration(Math.abs(a - b))}`;
+
+  // 三句白话：能跑多快；和别的时候比；凭什么
+  const can = [
+    ['5k', '5 公里'],
+    ['10k', '10 公里'],
+    ['hm', '半马'],
+    ['fm', '全马'],
+  ]
+    .filter(([k]) => p.predictions[k])
+    .map(([k, n]) => `${n} <b>${duration(p.predictions[k].time)}</b>${p.predictions[k].caveat ? '<small>（跑量不够，只是理论值）</small>' : ''}`);
+  const facts = [`${isNow ? '现在' : '那时'}大约能跑：${can.join('，')}。`];
+  if (q) {
+    if (Number.isFinite(five(p)) && Number.isFinite(five(q))) facts.push(`<span style="color:${inkOf(cur.color)}">${esc(cur.name)}</span>比<span style="color:${inkOf(ref.color)}">${esc(ref.name)}</span>：5 公里${delta(five(p), five(q))}（${duration(five(p))} 对 ${duration(five(q))}）。`);
+  } else {
+    const target = p.endMs - 84 * DAY;
+    const old = usable.filter((x) => Math.abs(x.endMs - target) <= 35 * DAY).reduce((b, x) => (!b || Math.abs(x.endMs - target) < Math.abs(b.endMs - target) ? x : b), null);
+    const best = usable.reduce((b, x) => (!b || x.vdot > b.vdot ? x : b), null);
+    let s = old && Number.isFinite(five(old)) ? `比 ${Math.round((p.endMs - old.endMs) / (7 * DAY))} 周前（${esc(old.day)}）：5 公里${delta(five(p), five(old))}。` : '三个月前那段时间数据不足，没法和那时比。';
+    if (best && best !== p && Number.isFinite(five(best))) s += `历史最高在 ${esc(best.day)}，那时 5 公里 ${duration(five(best))}。`;
+    facts.push(s + '想和某一周细比，点画上那一周。');
+  }
+  const thin = p.nRuns < 6 || p.runHours < 4;
+  facts.push(`依据此前 ${res.opts.windowDays / 7} 周的 ${p.nRuns} 次路跑、${fixed(p.runHours)} 小时跑动数据。${thin ? '数据偏少，心率模型主要靠全部历史数据的形状撑着，结果只能粗看。' : ''}`);
+
   const rows = rep.distances
     .map((d) => {
       const pr = p.predictions[d.key];
       if (!pr) return '';
-      return `<tr${pr.caveat ? ' class="caveat"' : ''}><td>${esc(d.label)}</td><td class="num big">${duration(pr.time)}</td><td class="num">${duration(pr.lo)} ~ ${duration(pr.hi)}</td><td class="num">${pace(d.m / pr.time)}</td><td>${esc(pr.method)}${pr.caveat ? `<br><small class="warn">${esc(pr.caveat)}</small>` : ''}</td></tr>`;
+      const other = q && q.predictions[d.key];
+      return `<tr${pr.caveat ? ' class="caveat"' : ''}><td>${esc(d.label)}</td><td class="num big">${duration(pr.time)}</td>${q ? `<td class="num">${other ? duration(other.time) : '—'}</td>` : ''}<td class="num">${duration(pr.lo)} ~ ${duration(pr.hi)}</td><td class="num">${pace(d.m / pr.time)}</td><td>${esc(pr.method)}${pr.caveat ? `<br><small class="warn">${esc(pr.caveat)}</small>` : ''}</td></tr>`;
     })
     .join('');
   const pe = p.perfEffort;
   const vol = p.volume;
-  const thin = p.nRuns < 6 || p.runHours < 4;
-  return `<section class="current">
-  <h2>当前能力（截至 ${esc(p.day)}）</h2>
-  <p class="${thin ? 'note' : 'muted'}">依据此前 ${res.opts.windowDays / 7} 周的 ${p.nRuns} 次路跑、${fixed(p.runHours)} 小时跑动数据。${thin ? '数据偏少，心率模型主要靠全部历史数据的形状撑着，结果只能粗看。' : ''}</p>
+  return `<section class="moment">
+  <h2>${isNow ? '现在' : `那时 · 截至 ${esc(p.day)}`}</h2>
+  <ul class="plain">${facts.map((s) => `<li>${s}</li>`).join('')}</ul>
+  <table class="pred"><thead><tr><th>距离</th><th style="color:${inkOf(cur.color)}">${esc(cur.name)}的预测</th>${q ? `<th style="color:${inkOf(ref.color)}">${esc(ref.name)}</th>` : ''}<th>区间</th><th>配速</th><th>依据</th></tr></thead><tbody>${rows}</tbody></table>
+  ${rep.ability ? abilityChart(rep.ability, { color: cur.color }) + `<p class="muted">上图把预测和实际跑出过的段落放在同一根配速轴上。点在线的下方，是训练里那一段比预测的比赛配速慢——训练不是比赛，这很正常；点贴着线或在线的上方，说明这个配速已经做到过。点一下圆点可以看那次跑步。</p>` : ''}
   <div class="layers">
-    <div><b>${fixed(p.vdotAerobic)}</b><span>有氧估计<br><small>心率模型推算 × 标定</small></span></div>
+    <div><b>${fixed(p.vdotAerobic)}</b><span>有氧估计（林线）<br><small>心率模型推算 × 标定</small></span></div>
     <div><b>${fixed(p.vdotPerf)}</b><span>近 12 周实测<br><small>${pe ? `${esc(pe.day)} ${esc(effortName(pe.m))} ${duration(pe.timeS)}` : '无 3 km 以上段落'}</small></span></div>
     <div><b>${fixed(p.vdotShort)}</b><span>速度储备<br><small>1–2 km 最佳段落</small></span></div>
-    <div><b>${fixed(vol.weeklyKm, 0)} km</b><span>近 8 周周跑量<br><small>最长一次 ${fixed(vol.longestKm, 1)} km</small></span></div>
+    <div><b>${fixed(vol.weeklyKm, 0)} km</b><span>近 8 周周跑量（河宽）<br><small>最长一次 ${fixed(vol.longestKm, 1)} km</small></span></div>
   </div>
-  <table class="pred"><thead><tr><th>距离</th><th>预测</th><th>区间</th><th>配速</th><th>依据</th></tr></thead><tbody>${rows}</tbody></table>
-  ${rep.ability ? abilityChart(rep.ability) + `<p class="muted">上图把预测和实际跑出过的段落放在同一根配速轴上。点在线的下方，是训练里那一段比预测的比赛配速慢——训练不是比赛，这很正常；点贴着线或在线的上方，说明这个配速已经做到过。点一下圆点可以看那次跑步。</p>` : ''}
-  <p class="muted">数字是 VDOT（Daniels 的跑步能力指数）。预测取“有氧估计”和“实测”中较高的那个为基础；10 km 以上再按跑量和训练配速（Tanda 公式）放慢，3 km 以下按速度储备加快。区间至少 ±${Math.round(BAND * 100)}%，这是回测的平均误差。没有校正气温：主要在热天训练的时期，预测偏保守。</p>
+  <p class="muted">数字是 VDOT（Daniels 的跑步能力指数）。预测取“有氧估计”和“实测”中较高的那个为基础（就是画里的山顶）；10 km 以上再按跑量和训练配速（Tanda 公式）放慢，3 km 以下按速度储备加快。区间至少 ±${Math.round(BAND * 100)}%，这是回测的平均误差。没有校正气温：主要在热天训练的时期，预测偏保守。</p>
 </section>`;
 }
 
-function trendHtml(rep, res) {
-  const tl = rep.timeline.filter((p) => p.ok);
-  if (!tl.length) return '';
-  const tz = res.opts.tzOffsetMin;
-  const x = { min: tl[0].endMs - 7 * DAY, max: tl[tl.length - 1].endMs + 7 * DAY };
-  x.ticks = monthTicks(x.min, x.max, tz);
-  const vals = tl.flatMap((p) => [p.vdotAerobic, p.vdotPerf, p.vdot]);
-  const [ymin, ymax] = extent(vals, 0.08);
-  const sel = new Map(rep.selected.map((i, k) => [i, COLORS[k % COLORS.length]]));
-  const gap = 10 * DAY;
-  const vdotChart = lineChart({
-    id: 'vdot',
-    height: 340,
-    x,
-    y: { min: ymin, max: ymax, label: 'VDOT', format: (v) => v.toFixed(0) },
-    series: [
-      { label: '有氧估计', color: LEAF, width: 1.5, points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
-      { label: '近 12 周实测', color: MADDER, points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.5, dash: '5 3' },
-      { label: '当前能力', color: INK, points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 2.4 },
-    ],
-    vlines: rep.selected.map((i) => ({ x: rep.timeline[i].endMs, color: sel.get(i) })),
-    dots: tl.map((p) => {
-      const i = rep.timeline.indexOf(p);
-      return {
-        x: p.endMs,
-        y: p.vdot,
-        r: sel.has(i) ? 6.5 : 3.6,
-        color: sel.get(i) || INK,
-        act: 'period',
-        data: { i },
-        title: `${p.day}：当前 ${fixed(p.vdot)}，有氧 ${fixed(p.vdotAerobic)}，实测 ${fixed(p.vdotPerf)}；${p.nRuns} 次路跑 ${fixed(p.runHours)} 小时（点击加入/移出对比）`,
-      };
-    }),
-    endLabels: true,
-  });
-  const keys = [
-    ['5k', '5 km', 5000],
-    ['10k', '10 km', 10000],
-    ['hm', '半马', 21097.5],
-    ['fm', '全马', 42195],
-  ];
-  // 全马的预测区间也要算进纵轴范围，不然色带会被图框裁掉
-  const paces = tl.flatMap((p) => [...keys.map(([k, , m]) => (p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN)), ...(p.predictions.fm ? [p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195] : [])]);
-  const [pmin, pmax] = extent(paces, 0.06);
-  const paceChart = lineChart({
-    id: 'racepace',
-    height: 320,
-    x,
-    y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km（越往上越快）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
-    series: keys.map(([k, label, m], j) => ({
-      label,
-      color: COLORS[j],
-      points: tl.map((p) => [p.endMs, p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN]),
-      band: k === 'fm' ? tl.filter((p) => p.predictions.fm).map((p) => [p.endMs, p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195]) : null,
-      gapX: gap,
-    })),
-    endLabels: true,
-  });
-  return `<section class="trend">
-  <h2>各时期能力</h2>
-  <p class="muted">每周算一次，每次只用此前 ${res.opts.windowDays / 7} 周的路跑（越近权重越大），所以图上每个点是一个“时期”。带颜色的大点和竖虚线是正在对比的几个时期：后面“不同时期：各心率能跑多快”和“步频与步幅”两章里，同一颜色的曲线和表格列就是它们。<b>点任意一个点</b>把那个时期加进去，再点一次移出。${rep.selected.length ? `<button type="button" class="link" data-act="reset-periods">恢复默认对比</button>` : ''}</p>
-  ${vdotChart}
-  ${paceChart}
-  <p class="muted">全马那道宽的色带是预测区间。数据不足的周（断开处）不给预测。</p>
-</section>`;
-}
-
+/** 各心率能跑多快：这一刻（和对照）的心率–稳态配速曲线和表。 */
 function periodsHtml(rep, res) {
-  if (!rep.periods.length) return '';
-  const curves = rep.periods.map((p) => p.curve);
-  const allV = curves.flat().map(([, v]) => secPerKm(v));
+  const rs = roles(rep).filter((r) => r.p.curve.length);
+  if (!rs.length) return '';
+  const cur = rs[rs.length - 1];
+  const curves = rs.map((r) => r.p.curve);
+  const model = res.timeline[cur.p.index].model;
+  const late = model ? hrPaceCurve(model, 1) : [];
+  const allV = [...curves.flat(), ...late].map(([, v]) => secPerKm(v));
   const [pmin, pmax] = extent(allV, 0.05);
-  const hrs = curves.flat().map(([h]) => h);
+  const hrs = [...curves.flat(), ...late].map(([h]) => h);
   const [hmin, hmax] = [Math.min(...hrs, 140) - 2, Math.max(...hrs, 175) + 2];
-  const latest = rep.periods[rep.periods.length - 1];
-  const late = res.timeline[latest.index].model ? hrPaceCurve(res.timeline[latest.index].model, 1) : [];
   const chart = lineChart({
     id: 'hrpace',
-    height: 390,
+    height: 380,
     x: { min: hmin, max: hmax, label: '心率', format: (v) => `${v}` },
     y: { min: pmin, max: pmax, invert: true, label: '稳态配速 /km（平地、刚开始跑）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
-    series: [
-      ...rep.periods.map((p, k) => ({ label: `${p.fromDay.slice(2)}~${p.day.slice(2)}`, color: COLORS[k % COLORS.length], points: p.curve.map(([h, v]) => [h, secPerKm(v)]) })),
-      { label: '最近时期·跑 1 小时后', color: COLORS[(rep.periods.length - 1) % COLORS.length], dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) },
-    ],
-    // 各条线的末端都挤在右上角，逐条标注会牵出一把交叉的线；右下角是空的，按时间先后列在那里
+    series: [...rs.map((r) => ({ label: r.name, color: r.color, width: 2, points: r.p.curve.map(([h, v]) => [h, secPerKm(v)]) })), { label: `${cur.name}·跑 1 小时后`, color: cur.color, dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) }],
     key: 'se',
   });
-  const head = rep.periods.map((p, k) => `<th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(p.fromDay.slice(5))}~${esc(p.day.slice(5))}<br><small>${p.nRuns} 次 ${fixed(p.runHours)} 小时</small></th>`).join('');
-  const body = HR_GRID.map((hr, r) => {
-    const cells = rep.periods.map((p) => {
-      const c = p.rows[r];
+  const two = rs.length === 2;
+  const head = rs.map((r) => `<th style="color:${inkOf(r.color)}">${esc(r.name)}<br><small>${esc(r.p.fromDay.slice(5))}~${esc(r.p.day.slice(5))}，${r.p.nRuns} 次 ${fixed(r.p.runHours)} 小时</small></th>`).join('');
+  const body = HR_GRID.map((hr, k) => {
+    const cs = rs.map((r) => r.p.rows[k]);
+    const cells = cs.map((c) => {
       if (!c || !Number.isFinite(c.v)) return '<td class="num">—</td>';
       return `<td class="num${c.inRange ? '' : ' faint'}" title="${c.inRange ? '' : '超出这个时期的训练速度范围，是外推的'}">${pace(c.v)}</td>`;
     });
-    return `<tr><th>${hr}</th>${cells.join('')}</tr>`;
+    let diff = '';
+    if (two) {
+      const [a, b] = cs;
+      const d = a && b && Number.isFinite(a.v) && Number.isFinite(b.v) ? Math.round(secPerKm(b.v)) - Math.round(secPerKm(a.v)) : NaN;
+      diff = `<td class="num${a && b && a.inRange && b.inRange ? '' : ' faint'}">${Number.isFinite(d) ? (d === 0 ? '一样' : `${d < 0 ? '快' : '慢'} ${Math.abs(d)} 秒`) : '—'}</td>`;
+    }
+    return `<tr><th>${hr}</th>${cells.join('')}${diff}</tr>`;
   }).join('');
-  const extra = rep.periods.map((p) => `<td class="num">${fixed(p.drift)}</td>`).join('');
-  const vd = rep.periods.map((p) => `<td class="num">${fixed(p.vdot)}</td>`).join('');
+  const pad = two ? '<td></td>' : '';
   return `<section class="periods">
-  <h2>不同时期：各心率能跑多快</h2>
+  <h2>各心率能跑多快</h2>
   <p class="muted">这是从心率动力学模型里取出的“稳态”关系：已经扣除心率滞后（时间常数 ${res.tau} 秒）、坡度（换算成平地等效配速）、当天状态，并按刚开始跑（漂移为 0）计算。灰色是超出该时期训练速度范围的外推值。乳酸阈以上心率不再稳定，那一段（通常是最高的几档）只作参考。</p>
   ${chart}
-  <table class="grid-table"><thead><tr><th>心率</th>${head}</tr></thead><tbody>${body}
-  <tr class="sep"><th>漂移 bpm/时</th>${extra}</tr><tr><th>当前 VDOT</th>${vd}</tr></tbody></table>
-</section>`;
-}
-
-function enduranceHtml(rep, res) {
-  const tl = rep.timeline.filter((p) => p.ok);
-  if (!tl.length) return '';
-  const tz = res.opts.tzOffsetMin;
-  const x = { min: tl[0].endMs - 7 * DAY, max: tl[tl.length - 1].endMs + 7 * DAY };
-  x.ticks = monthTicks(x.min, x.max, tz);
-  const gap = 10 * DAY;
-  const drift = lineChart({
-    id: 'drift',
-    width: 330,
-    height: 236,
-    x,
-    y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
-    series: [{ color: OCHRE, points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
-    hlines: [{ y: 0 }],
-  });
-  const dc = rep.decouplings;
-  const dec = lineChart({
-    id: 'decouple',
-    width: 330,
-    height: 236,
-    x,
-    y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
-    hlines: [{ y: 5, color: LEAF }],
-    dots: dc.map((d) => ({ x: d.startMs, y: d.pct, color: d.pct < 5 ? LEAF : MADDER, act: 'detail', data: { id: d.id }, title: `${d.day}：${fixed(d.pct)}%，${fixed(d.minutes, 0)} 分钟` })),
-  });
-  const vol = lineChart({
-    id: 'volume',
-    width: 330,
-    height: 236,
-    x,
-    y: { min: 0, max: Math.max(10, ...rep.timeline.map((p) => p.volume.weeklyKm)) * 1.1, label: '近 8 周平均周跑量 km（只算路跑）' },
-    series: [{ color: TEAL, points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
-  });
-  return `<section class="endurance">
-  <h2>耐力</h2>
-  <p class="muted">漂移是模型里“每跑 1 小时，同配速心率升高多少”，越小说明长时间维持配速的能力越好（也受气温影响）。有氧解耦是 Friel 的 Pa:HR：匀速跑后半程的“配速/心率”比前半程差多少，低于 5%（绿线）一般认为有氧耐力撑得住这个时长。点圆点可以看那次跑步。</p>
-  <div class="trio">${drift}${dec}${vol}</div>
+  <table class="grid-table"><thead><tr><th>心率</th>${head}${two ? `<th>${esc(rs[1].name)}比${esc(rs[0].name)}<br><small>每公里</small></th>` : ''}</tr></thead><tbody>${body}
+  <tr class="sep"><th>漂移 bpm/时</th>${rs.map((r) => `<td class="num">${fixed(r.p.drift)}</td>`).join('')}${pad}</tr><tr><th>当前 VDOT</th>${rs.map((r) => `<td class="num">${fixed(r.p.vdot)}</td>`).join('')}${pad}</tr></tbody></table>
 </section>`;
 }
 
@@ -279,75 +379,32 @@ function speedAxis(vs) {
 /** 落脚点图画几秒。 */
 const STRIDE_SECONDS = 3;
 
-/** 步频与步幅。 */
+/** 步频与步幅：脚印图（全部数据）、随配速的变化（这一刻和对照）。随时间的变化在“其它指标”里。 */
 export function formHtml(rep, res) {
   const f = rep.form;
   if (!f || !f.curve.length) return '<section class="form"><h2>步频与步幅</h2><p class="muted">步频数据不足（需要至少半小时带步频读数的平路跑动）。</p></section>';
-  const names = rep.periods.map((p) => `${p.fromDay.slice(2)}~${p.day.slice(2)}`);
-  const pts = [f.curve, ...f.periods.map((p) => p.curve)].flat();
+  const rs = roles(rep);
+  // f.periods 和 rep.periods 一一对应；页面上只看第一个（对照）和最后一个（游标）
+  const mine = rs.map((r) => ({ ...r, f: f.periods[rep.periods.indexOf(r.p)] })).filter((r) => r.f);
+  const pts = [f.curve, ...mine.map((r) => r.f.curve)].flat();
   const x = speedAxis(pts.map((p) => p.v));
   const series = (key) => [
     { label: '全部数据', color: INK, width: 2.4, points: f.curve.map((p) => [p.v, p[key]]) },
-    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.4, dots: 2.7, wash: false, points: p.curve.map((q) => [q.v, q[key]]) })),
+    ...mine.map((r) => ({ label: r.name, color: r.color, width: 1.5, dots: 2.7, wash: false, points: r.f.curve.map((q) => [q.v, q[key]]) })),
   ];
   const [smin, smax] = extent(pts.map((p) => p.spm), 0.1);
   const [lmin, lmax] = extent(pts.map((p) => p.stride), 0.08);
   const cadChart = lineChart({ id: 'cad', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: smin, max: smax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: series('spm') });
   const strideChart = lineChart({ id: 'stride', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: lmin, max: lmax, label: '步幅 米/步', format: (v) => v.toFixed(2) }, series: series('stride') });
-  const legend = [{ label: '全部数据', color: INK }, ...names.map((n, k) => ({ label: n, color: COLORS[k % COLORS.length] }))]
-    .map((it) => `<span>${swatch(it.color)}${esc(it.label)}</span>`)
-    .join('');
-
-  const runs = f.perRun;
-  const tx = { min: runs[0].startMs - 7 * DAY, max: runs[runs.length - 1].startMs + 7 * DAY };
-  tx.ticks = monthTicks(tx.min, tx.max, res.opts.tzOffsetMin);
+  const legend = [{ label: '全部数据', color: INK }, ...mine.map((r) => ({ label: `${r.name}（此前 ${res.opts.windowDays / 7} 周）`, color: r.color }))].map((it) => `<span>${swatch(it.color)}${esc(it.label)}</span>`).join('');
   const band = (b) => `${pace(b.lo)}~${pace(b.hi)}`;
-  const EASY = GLASS;
-  const FAST = MADDER;
-  const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
-  const bandDots = (key, color, name) =>
-    runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3.2, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
-  const trend = lineChart({
-    id: 'cadtrend',
-    width: 480,
-    height: 270,
-    x: tx,
-    y: { min: bmin, max: bmax, label: '每次跑步在固定配速档的步频 步/分', format: (v) => v.toFixed(0) },
-    series: [{ label: `慢跑档 ${band(f.bands.easy)}`, color: EASY, points: [] }, ...(f.bands.fast ? [{ label: `快跑档 ${band(f.bands.fast)}`, color: FAST, points: [] }] : [])],
-    dots: [...bandDots('easy', EASY, '慢跑档'), ...bandDots('fast', FAST, '快跑档')],
-    legend: true,
-  });
-  const lates = runs.filter((r) => r.late);
-  const ds = lates.map((r) => r.late.d);
-  const late = lates.length
-    ? lineChart({
-        id: 'cadlate',
-        width: 480,
-        height: 270,
-        x: tx,
-        y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，折算到同配速）' },
-        hlines: [{ y: 0 }, { y: -2, color: FAST }],
-        series: [{ label: '后 1/3 比前 1/3；红线以下算明显下降', color: LEAF, points: [] }],
-        dots: lates.map((r) => ({
-          x: r.startMs,
-          y: r.late.d,
-          color: r.late.d < -2 ? FAST : LEAF,
-          act: 'detail',
-          data: { id: r.id },
-          title: `${r.day}：${r.late.d >= 0 ? '+' : ''}${fixed(r.late.d)} 步/分，同时心率 ${r.late.dHr >= 0 ? '+' : ''}${fixed(r.late.dHr, 0)}；可用 ${fixed(r.late.minutes, 0)} 分钟`,
-        })),
-        legend: true,
-      })
-    : '';
 
   const cell = (c) => (Number.isFinite(c.spm) ? `${fixed(c.spm, 0)} <small>${fixed(c.minutes, 0)} 分钟</small>` : '—');
-  const rows = f.periods
-    .map((p, k) => `<tr><th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(names[k])}</th><td class="num">${cell(p.easy)}</td><td class="num">${cell(p.fast)}</td><td class="num">${fixed(p.minutes / 60)} 小时</td></tr>`)
-    .join('');
+  const rows = mine.map((r) => `<tr><th style="color:${inkOf(r.color)}">${esc(r.name)}</th><td class="num">${cell(r.f.easy)}</td><td class="num">${cell(r.f.fast)}</td><td class="num">${fixed(r.f.minutes / 60)} 小时</td></tr>`).join('');
   // 落脚点图：两个速度档各一排
   const strideRows = [];
-  if (Number.isFinite(f.overall.easy.spm)) strideRows.push({ key: 'e', name: `慢跑档 ${pace(f.bands.easy.center)}/km`, v: f.bands.easy.center, spm: f.overall.easy.spm, color: EASY });
-  if (f.bands.fast && Number.isFinite(f.overall.fast.spm)) strideRows.push({ key: 'f', name: `快跑档 ${pace(f.bands.fast.center)}/km`, v: f.bands.fast.center, spm: f.overall.fast.spm, color: FAST });
+  if (Number.isFinite(f.overall.easy.spm)) strideRows.push({ key: 'e', name: `慢跑档 ${pace(f.bands.easy.center)}/km`, v: f.bands.easy.center, spm: f.overall.easy.spm, color: GLASS });
+  if (f.bands.fast && Number.isFinite(f.overall.fast.spm)) strideRows.push({ key: 'f', name: `快跑档 ${pace(f.bands.fast.center)}/km`, v: f.bands.fast.center, spm: f.overall.fast.spm, color: MADDER });
   const strides = strideRows.length ? strideStrip(strideRows, { seconds: STRIDE_SECONDS }) : '';
   const sh = f.share;
   const facts = [
@@ -359,13 +416,49 @@ export function formHtml(rep, res) {
   <h2>步频与步幅</h2>
   <p class="muted">TCX 里和跑姿有关的只有步频；步幅由“速度 ÷ 步频”算出。用了 ${f.runs} 次路跑里 ${fixed(f.hours)} 小时的平路跑动（坡度 3% 以内，10 秒一块）。触地时间、垂直振幅、左右平衡、落地方式这些，TCX 里没有，这里看不出来。步频因人而异，这里只看它怎么变，不评判高低。</p>
   <ul class="facts">${facts.filter(Boolean).map((s) => `<li>${s}</li>`).join('')}</ul>
-  ${strides ? strides + `<p class="muted">上图：从上往下看，用两个速度档各跑 ${STRIDE_SECONDS} 秒留下的脚印（左右脚分在两侧）。脚印的间距就是步幅（该档的中心速度 ÷ 该档步频的中位数），两排共用底下的米尺，脚印大小也按比例画。提速主要靠步子变大还是步子变快，数一数、量一量就看得出来。</p>` : ''}
+  ${strides ? strides + `<p class="muted">上图：从上往下看，用两个速度档各跑 ${STRIDE_SECONDS} 秒留下的脚印（左右脚分在两侧），用的是全部数据。脚印的间距就是步幅（该档的中心速度 ÷ 该档步频的中位数），两排共用底下的米尺，脚印大小也按比例画。提速主要靠步子变大还是步子变快，数一数、量一量就看得出来。</p>` : ''}
   <div class="legend-row">${legend}</div>
   <div class="duo">${cadChart}${strideChart}</div>
-  <table class="grid-table"><thead><tr><th>时期</th><th>慢跑档 ${esc(band(f.bands.easy))} 的步频</th><th>${f.bands.fast ? `快跑档 ${esc(band(f.bands.fast))} 的步频` : '快跑档（没有足够快的数据）'}</th><th>可用数据</th></tr></thead><tbody>${rows}
+  <table class="grid-table"><thead><tr><th>时刻</th><th>慢跑档 ${esc(band(f.bands.easy))} 的步频</th><th>${f.bands.fast ? `快跑档 ${esc(band(f.bands.fast))} 的步频` : '快跑档（没有足够快的数据）'}</th><th>可用数据</th></tr></thead><tbody>${rows}
   <tr class="sep"><th>全部数据</th><td class="num">${cell(f.overall.easy)}</td><td class="num">${cell(f.overall.fast)}</td><td class="num">${fixed(f.hours)} 小时</td></tr></tbody></table>
-  <div class="duo">${trend}${late}</div>
-  <p class="muted">同一配速下步频变了，可能是刻意调整、换鞋，也可能只是状态不同，数据分不出原因。后段步频下降通常和疲劳有关；点圆点可以看那次跑步。</p>
+</section>`;
+}
+
+/** 画的背面：凭据、设置与方法。默认合着。 */
+function backHtml(rep, state) {
+  const open = isOpen(state, 'back');
+  const head = fold('back', open, '画的背面：凭据、设置与方法');
+  if (!open) return `<div class="back">${head}<p class="muted">训练里的最佳段落（可以排除假成绩）、回测、全部活动、最大心率和时期长度的设置、方法和文献。</p></div>`;
+  return `<div class="back open">${head}
+${overviewHtml(rep, state)}
+${pbHtml(rep, state)}
+${backtestHtml(rep)}
+${activitiesHtml(rep, state)}
+<section class="about">${methodsHtml()}</section>
+</div>`;
+}
+
+function overviewHtml(rep, state) {
+  const o = rep.overview;
+  const res = state.res;
+  const kinds = Object.entries(o.byKind)
+    .map(([k, n]) => `${KIND_LABEL[k] || k} ${n}`)
+    .join('，');
+  return `<section class="overview">
+  <h2>数据与设置</h2>
+  <div class="cards">
+    <div class="card"><b>${o.byKind.road || 0}</b><span>次路跑（${esc(o.from)} ~ ${esc(o.to)}）</span></div>
+    <div class="card"><b>${o.hrMax}</b><span>最大心率${o.hrMaxEstimated ? '（从数据估计，可在下面改）' : ''}</span></div>
+    <div class="card"><b>${o.tau} 秒</b><span>心率响应时间常数 τ</span></div>
+    <div class="card"><b>${fixed(o.k, 2)}</b><span>心率推算 → 实测的标定系数（${o.calibrationPoints} 个时期）</span></div>
+  </div>
+  <form class="settings" data-form="settings" onsubmit="return false">
+    <label>最大心率 <input name="hrMax" type="number" min="140" max="230" placeholder="${res.hrMax}" value="${esc(state.settings.hrMax ?? '')}"></label>
+    <label>静息心率 <input name="hrRest" type="number" min="30" max="100" value="${esc(state.settings.hrRest)}"></label>
+    <label>时期长度 <select name="windowDays">${[28, 42, 56, 84].map((d) => `<option value="${d}"${+state.settings.windowDays === d ? ' selected' : ''}>${d / 7} 周</option>`).join('')}</select></label>
+    <button type="button" data-act="recompute">重新计算</button>
+  </form>
+  <p class="muted">共 ${o.total} 个活动：${esc(kinds)}${o.failed ? `，${o.failed} 个读不了` : ''}。只有路跑进入分析。清洗时修掉了 ${o.repaired.toLocaleString()} 个坏点（共 ${o.points.toLocaleString()} 个轨迹点）。${state.skipped && state.skipped.length ? `跳过了 ${state.skipped.length} 个非 TCX 文件。` : ''}“时期”是每一周往前数的这段时间，心率模型只用这段时间里的路跑（越近权重越大）。</p>
 </section>`;
 }
 
@@ -417,13 +510,11 @@ function activitiesHtml(rep, state) {
 <td>${esc(a.day)} ${esc(a.time)}</td><td>${esc(a.kindLabel)}${a.kindWhy ? ` <small>${esc(a.kindWhy)}</small>` : ''}</td><td class="num">${fixed(a.km, 2)}</td><td class="num">${duration(a.recS)}</td><td class="num">${pace(a.vRun)}</td><td class="num">${fixed(a.hrRun, 0)}</td><td class="num">${fixed(a.decoupling)}${Number.isFinite(a.decoupling) ? '%' : ''}</td><td class="num">${a.repairs}</td></tr>`;
     })
     .join('');
-  const detail = state.detailId ? detailHtml(state) : '';
   return `<section class="activities">
   <h2>活动</h2>
   <p><label><input type="radio" name="filter" data-act="filter" data-v="road"${filter === 'road' ? ' checked' : ''}> 只看路跑</label>
      <label><input type="radio" name="filter" data-act="filter" data-v="all"${filter === 'all' ? ' checked' : ''}> 全部（含越野、室内、走路）</label>
-     <span class="muted">点一行可以看心率模型在那次跑步上的拟合。</span></p>
-  ${detail}
+     <span class="muted">点一行可以看心率模型在那次跑步上的拟合（显示在长卷下面）。</span></p>
   <div class="scroll"><table class="acts"><thead><tr><th>开始</th><th>类型</th><th>km</th><th>用时</th><th>跑动配速</th><th>心率</th><th>解耦</th><th>修复点</th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>`;
 }

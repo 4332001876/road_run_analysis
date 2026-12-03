@@ -3,7 +3,7 @@
 //   strideStrip   几秒钟里脚落在哪里——慢跑和快跑各一串脚印，间距按步幅画。
 // 都输出字符串，不碰 DOM。
 
-import { esc, shade, inkOf, lineOf, textW, paceTicks, extent, pigmentFilter, dotMark, swatch, INK, MADDER, GLASS } from './charts.js';
+import { esc, shade, inkOf, lineOf, textW, paceTicks, extent, pigmentFilter, dotMark, swatch, INK, OCHRE, GLASS } from './charts.js';
 import { pace, duration, effortName, fixed } from '../core/format.js';
 import { stridePlan } from '../core/form.js';
 import { blob } from './art/kit.js';
@@ -21,9 +21,9 @@ const tickName = (m) => ({ 1609.344: '1 英里', 21097.5: '半马', 42195: '全�
  * 能力曲线。data 来自 core/report.js 的 abilityCurve。
  * 横轴是距离（对数，刻度只标在真有数据的距离上），纵轴是配速（快的在上）。
  * 预测：一条线、一道区间色带，每个距离上再立一根区间的竖线并写出预测成绩——读数不用回表里找。
- * 实跑：近几周最快的一段是实心点，更早的历史最快是空心圈，都能点开那次跑步。
+ * 实跑：近几周最快的一段是实心点（藤黄），更早的历史最快是空心圈，都能点开那次跑步。
  */
-export function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
+export function abilityChart(data, { width: W = 960, height: H = 380, color = GLASS } = {}) {
   const { preds, efforts, weeks } = data;
   const M = { top: 30, right: 24, bottom: 30, left: 46 };
   const iw = W - M.left - M.right;
@@ -37,7 +37,8 @@ export function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
   let [pmin, pmax] = extent(vals, 0.06);
   pmin -= (pmax - pmin) * 0.05; // 最快的那个预测上面还要写成绩
   const ys = (p) => M.top + ((p - pmin) / (pmax - pmin)) * ih;
-  const C = GLASS;
+  // 预测的颜色跟着这一刻在页面上的颜色走（对照是群青，游标是朱砂）；实跑的段落用藤黄，和哪一种都分得开
+  const C = color;
   const out = [`<svg class="chart ability" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="各距离的预测配速和训练里的最快段落">`];
   out.push(`<defs>${pigmentFilter('pgability', W, H)}</defs>`);
 
@@ -96,7 +97,7 @@ export function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
     const cx = xs(e.m);
     const cy = ys(sk(e.m, e.recent.timeS));
     if (same) out.push(`<circle class="ring" cx="${r1(cx)}" cy="${r1(cy)}" r="7.4" stroke="${INK}"/>`);
-    out.push(dotMark(cx, cy, 4.4, MADDER, { act: 'detail', data: { id: e.recent.id }, title: tip(e.recent, same ? `近 ${weeks} 周最快，也是历史最快` : `近 ${weeks} 周最快`) }));
+    out.push(dotMark(cx, cy, 4.4, OCHRE, { act: 'detail', data: { id: e.recent.id }, title: tip(e.recent, same ? `近 ${weeks} 周最快，也是历史最快` : `近 ${weeks} 周最快`) }));
   }
 
   // 预测点和成绩
@@ -111,9 +112,9 @@ export function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
   const mark = (inner) => `<svg width="18" height="16" aria-hidden="true">${inner}</svg>`;
   const legend = [
     key(swatch(C), '预测配速；色带和竖线是预测区间，上面的数字是预测成绩'),
-    key(mark(`<circle cx="9" cy="8" r="4.4" fill="${MADDER}" stroke="${shade(MADDER, 0.42)}"/>`), `近 ${weeks} 周训练里最快的一段`),
+    key(mark(`<circle cx="9" cy="8" r="4.4" fill="${OCHRE}" stroke="${shade(OCHRE, 0.42)}"/>`), `近 ${weeks} 周训练里最快的一段`),
     key(mark(`<circle cx="9" cy="8" r="4.2" fill="none" stroke="${INK}" stroke-width="1.5"/>`), '更早的历史最快'),
-    efforts.some((e) => e.recent && e.recent === e.best) ? key(mark(`<circle cx="9" cy="8" r="6.6" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="9" cy="8" r="3.6" fill="${MADDER}"/>`), '两者是同一段') : '',
+    efforts.some((e) => e.recent && e.recent === e.best) ? key(mark(`<circle cx="9" cy="8" r="6.6" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="9" cy="8" r="3.6" fill="${OCHRE}"/>`), '两者是同一段') : '',
     firm < preds.length ? key(mark(`<circle cx="9" cy="8" r="4" fill="none" stroke="${C}" stroke-width="1.5"/>`), '跑量不够支撑的距离，只是理论值') : '',
   ].join('');
   return `<figure class="chart-wrap wide"><figcaption class="legend">${legend}</figcaption>${out.join('')}</figure>`;

@@ -125,6 +125,51 @@ input:focus, select:focus, button:focus-visible { outline: 1px dotted var(--sage
   margin-top: 8px; text-align: center; font-size: 11.5px; letter-spacing: 0.32em; color: var(--ink-faint);
 }
 
+/* ── 长卷 ───────────────────────────────────────────────────────── */
+/* 油画在 canvas 上，读数的墨线和刻度是叠在上面的一层 SVG，两层用同一份坐标 */
+
+/* 外层叫 handscroll：.scroll 这个名字已经给活动表的滚动框用了 */
+.handscroll { margin: 0 0 30px; }
+.scroll-stage { position: relative; }
+/* 画布的纹理：纸纹用正片叠底压在颜料上（只盖画框里面：画框在 1040×506 的画面里是 50…1028 × 10…472），在墨线的下面 */
+.scroll-stage::before {
+  content: ''; position: absolute; pointer-events: none;
+  left: 4.808%; top: 1.976%; width: 94.038%; height: 91.304%;
+  background-image: var(--fibre); mix-blend-mode: multiply; opacity: 0.9;
+}
+.scroll-paint { display: block; width: 100%; height: auto; }
+.scroll-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.scroll-ink text { font-family: var(--serif); }
+.scroll-ink .guide line { stroke: rgba(255, 251, 238, 0.36); stroke-width: 1; stroke-dasharray: 1 5; }
+.scroll-ink .ridge polyline, .scroll-ink polyline.ridge { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.scroll-ink .skyline polyline { stroke: #3a3560; stroke-width: 1.5; }
+.scroll-ink .front polyline { stroke: #1f4d3d; stroke-width: 0.9; stroke-opacity: 0.8; }
+.scroll-ink .bank { stroke: #1f4a66; stroke-width: 1.2; stroke-opacity: 0.85; }
+.scroll-ink .frame { fill: none; stroke: var(--ink-soft); stroke-width: 1; }
+.scroll-ink .rule line { stroke: var(--ink-soft); stroke-width: 1; }
+.scroll-ink .rule text { fill: var(--ink-soft); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.scroll-ink .rule .unit { fill: var(--ink-faint); font-size: 10.5px; letter-spacing: 0.06em; }
+.scroll-ink .marktext, .scroll-ink .fogtext {
+  font-size: 12.5px; fill: var(--ink); font-variant-numeric: tabular-nums;
+  paint-order: stroke; stroke: rgba(251, 248, 241, 0.88); stroke-width: 3.2px; stroke-linejoin: round;
+}
+.scroll-ink .fogtext { font-size: 12px; font-style: italic; fill: var(--ink-soft); letter-spacing: 0.24em; stroke-width: 2.4px; }
+.scroll-ink .markdot { fill: var(--paper); stroke: #2c2f5e; stroke-width: 1.5; }
+/* 游标：一根实的细线，从画框顶到底 */
+.scroll-ink .cursors line { stroke-width: 1.4; stroke-opacity: 0.9; }
+.scroll-ink .cursors .marktext { font-weight: 600; }
+/* 每一周一条可点的竖条：平时看不见，鼠标移上去亮一下 */
+.scroll-ink .weeks rect { fill: transparent; cursor: pointer; }
+.scroll-ink .weeks rect:hover { fill: rgba(255, 252, 240, 0.28); }
+.scroll-ink .hits circle { fill: transparent; cursor: pointer; }
+.scroll-ink .hits circle:hover { stroke: var(--paper); stroke-width: 1.8; }
+.handscroll figcaption { margin-top: 6px; }
+.scroll-title { margin: 0 0 8px; text-align: center; font-size: 12px; letter-spacing: 0.22em; color: var(--ink-faint); }
+.scroll-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 6px 26px; font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+.scroll-key li { display: flex; gap: 9px; align-items: flex-start; }
+.scroll-key svg { flex: none; margin-top: 3px; }
+.scroll-key b { color: var(--ink); font-weight: 600; }
+
 /* ── 首页 ───────────────────────────────────────────────────────── */
 
 .landing { max-width: 900px; margin: 34px auto 90px; padding: 30px 46px 46px; }
@@ -173,7 +218,33 @@ header.top {
   box-shadow: 0 4px 0 -3px var(--rule-faint);
 }
 header.top h1 { font-size: 17px; letter-spacing: 0.18em; }
-.settings { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--ink-soft); }
+.settings { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--ink-soft); margin: 4px 0 12px; }
+/* 顶栏里的游标：往前、往后挪一周 */
+header.top > button.secondary { margin-left: auto; }
+.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
+.stepper .step { padding: 2px 9px; font-size: 12px; letter-spacing: 0; }
+.stepper .step:disabled { opacity: 0.3; cursor: default; }
+.stepper .step:disabled:hover { background: transparent; color: var(--leaf); }
+.stepper .when { font-weight: 600; letter-spacing: 0.08em; min-width: 9.5em; text-align: center; }
+.stepper .when small { margin-left: 8px; font-weight: 400; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.stepper .versus { margin-left: 8px; color: var(--ink-soft); }
+/* 可以展开、合上的标题 */
+button.fold {
+  display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--rule); border-radius: 0;
+  padding: 12px 2px; font-size: 14px; letter-spacing: 0.08em; color: var(--ink-soft); background: none;
+}
+button.fold:hover { background: none; color: var(--ink); }
+button.fold .tri { display: inline-block; width: 1.3em; color: var(--sage); }
+.strips { margin: 0 0 6px; }
+.strips.open .chart-wrap { margin: 4px 0 14px; }
+.back { margin-top: 34px; }
+.back > .muted { margin: 0 0 0 1.5em; }
+/* 这一刻的三句白话 */
+.plain { list-style: none; margin: 6px 0 18px; padding: 0; font-size: 16.5px; line-height: 1.75; }
+.plain li { margin: 2px 0; }
+.plain li + li { font-size: 14.5px; color: var(--ink-soft); }
+.plain b { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.plain small { font-size: 12.5px; }
 .settings label { letter-spacing: 0.04em; }
 
 /* ── 报告 ───────────────────────────────────────────────────────── */
@@ -402,7 +473,7 @@ details p, details li { color: var(--ink-soft); }
 @media print {
   body { background: #fff; }
   .landing, .report { box-shadow: none; background-image: none; max-width: none; margin: 0; padding: 0 8mm; }
-  .frontis::before, .frontis::after, .plate::after { display: none; }
+  .frontis::before, .frontis::after, .plate::after, .scroll-stage::before { display: none; }
   header.top { position: static; background: none; backdrop-filter: none; box-shadow: none; }
   .report section { break-inside: avoid; }
   .detail { box-shadow: none; }
@@ -2628,12 +2699,13 @@ function formWithDays(res, sel) {
 }
 
 /**
- * 页面主体要的全部数据。selected 为要对比的时间线下标（不传就用默认）。
+ * 页面主体要的全部数据。selected 为要并排看的时间线下标（不传就用默认），at 是游标所在的下标（不传就是最近一个能给出预测的）。
  */
-function buildReport(acts, res, { selected } = {}) {
+function buildReport(acts, res, { selected, at } = {}) {
   const tl = res.timeline;
   const sel = selected && selected.length ? selected : defaultPeriods(tl);
   const li = latestPoint(tl);
+  const ci = Number.isInteger(at) && tl[at] && tl[at].ok && Number.isFinite(tl[at].vdot) ? at : li;
   const latest = li >= 0 ? tl[li] : null;
   const periods = sel.map((i) => {
     const p = tl[i];
@@ -2662,7 +2734,8 @@ function buildReport(acts, res, { selected } = {}) {
     periods,
     selected: sel,
     timeline: tl,
-    ability: abilityCurve(res, latest),
+    cursorIndex: ci,
+    ability: abilityCurve(res, ci >= 0 ? tl[ci] : null),
     pbs: personalBests(res),
     backtest: backtest(res),
     activities: activityRows(acts, res.opts.tzOffsetMin),
@@ -3396,7 +3469,7 @@ __defs["ui/plots.js"] = function (exports) {
 //   strideStrip   几秒钟里脚落在哪里——慢跑和快跑各一串脚印，间距按步幅画。
 // 都输出字符串，不碰 DOM。
 
-const { esc, shade, inkOf, lineOf, textW, paceTicks, extent, pigmentFilter, dotMark, swatch, INK, MADDER, GLASS } = __req("ui/charts.js");
+const { esc, shade, inkOf, lineOf, textW, paceTicks, extent, pigmentFilter, dotMark, swatch, INK, OCHRE, GLASS } = __req("ui/charts.js");
 const { pace, duration, effortName, fixed } = __req("core/format.js");
 const { stridePlan } = __req("core/form.js");
 const { blob } = __req("ui/art/kit.js");
@@ -3414,9 +3487,9 @@ const tickName = (m) => ({ 1609.344: '1 英里', 21097.5: '半马', 42195: '全�
  * 能力曲线。data 来自 core/report.js 的 abilityCurve。
  * 横轴是距离（对数，刻度只标在真有数据的距离上），纵轴是配速（快的在上）。
  * 预测：一条线、一道区间色带，每个距离上再立一根区间的竖线并写出预测成绩——读数不用回表里找。
- * 实跑：近几周最快的一段是实心点，更早的历史最快是空心圈，都能点开那次跑步。
+ * 实跑：近几周最快的一段是实心点（藤黄），更早的历史最快是空心圈，都能点开那次跑步。
  */
-function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
+function abilityChart(data, { width: W = 960, height: H = 380, color = GLASS } = {}) {
   const { preds, efforts, weeks } = data;
   const M = { top: 30, right: 24, bottom: 30, left: 46 };
   const iw = W - M.left - M.right;
@@ -3430,7 +3503,8 @@ function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
   let [pmin, pmax] = extent(vals, 0.06);
   pmin -= (pmax - pmin) * 0.05; // 最快的那个预测上面还要写成绩
   const ys = (p) => M.top + ((p - pmin) / (pmax - pmin)) * ih;
-  const C = GLASS;
+  // 预测的颜色跟着这一刻在页面上的颜色走（对照是群青，游标是朱砂）；实跑的段落用藤黄，和哪一种都分得开
+  const C = color;
   const out = [`<svg class="chart ability" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="各距离的预测配速和训练里的最快段落">`];
   out.push(`<defs>${pigmentFilter('pgability', W, H)}</defs>`);
 
@@ -3489,7 +3563,7 @@ function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
     const cx = xs(e.m);
     const cy = ys(sk(e.m, e.recent.timeS));
     if (same) out.push(`<circle class="ring" cx="${r1(cx)}" cy="${r1(cy)}" r="7.4" stroke="${INK}"/>`);
-    out.push(dotMark(cx, cy, 4.4, MADDER, { act: 'detail', data: { id: e.recent.id }, title: tip(e.recent, same ? `近 ${weeks} 周最快，也是历史最快` : `近 ${weeks} 周最快`) }));
+    out.push(dotMark(cx, cy, 4.4, OCHRE, { act: 'detail', data: { id: e.recent.id }, title: tip(e.recent, same ? `近 ${weeks} 周最快，也是历史最快` : `近 ${weeks} 周最快`) }));
   }
 
   // 预测点和成绩
@@ -3504,9 +3578,9 @@ function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
   const mark = (inner) => `<svg width="18" height="16" aria-hidden="true">${inner}</svg>`;
   const legend = [
     key(swatch(C), '预测配速；色带和竖线是预测区间，上面的数字是预测成绩'),
-    key(mark(`<circle cx="9" cy="8" r="4.4" fill="${MADDER}" stroke="${shade(MADDER, 0.42)}"/>`), `近 ${weeks} 周训练里最快的一段`),
+    key(mark(`<circle cx="9" cy="8" r="4.4" fill="${OCHRE}" stroke="${shade(OCHRE, 0.42)}"/>`), `近 ${weeks} 周训练里最快的一段`),
     key(mark(`<circle cx="9" cy="8" r="4.2" fill="none" stroke="${INK}" stroke-width="1.5"/>`), '更早的历史最快'),
-    efforts.some((e) => e.recent && e.recent === e.best) ? key(mark(`<circle cx="9" cy="8" r="6.6" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="9" cy="8" r="3.6" fill="${MADDER}"/>`), '两者是同一段') : '',
+    efforts.some((e) => e.recent && e.recent === e.best) ? key(mark(`<circle cx="9" cy="8" r="6.6" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="9" cy="8" r="3.6" fill="${OCHRE}"/>`), '两者是同一段') : '',
     firm < preds.length ? key(mark(`<circle cx="9" cy="8" r="4" fill="none" stroke="${C}" stroke-width="1.5"/>`), '跑量不够支撑的距离，只是理论值') : '',
   ].join('');
   return `<figure class="chart-wrap wide"><figcaption class="legend">${legend}</figcaption>${out.join('')}</figure>`;
@@ -5385,18 +5459,272 @@ exports.plate = plate;
 exports.withPlates = withPlates;
 
 };
+// ---- ui/paint/scroll.js ----
+__defs["ui/paint/scroll.js"] = function (exports) {
+// 长卷：把全部路跑按时间从左到右画成一幅风景。画里的每样东西都是数据：
+//   山顶的轮廓      当前能力 VDOT（页面上最要紧的一个数，所以给了画里最显眼的一条线）
+//   山上的林线      有氧估计（心率模型推算 × 标定）：林子长到这个高度为止，再往上是裸露的山岩。
+//                   当前能力 = 有氧估计和近期实测里高的那个，所以林线不会高过山顶；林子一直长到山顶的地方，两者相等
+//   田野里的花      每次路跑：越高配速越快，越大跑得越远，越红心率越高
+//   河              近 8 周平均周跑量，河面越宽跑得越多（近岸在画框底边，远岸的位置就是读数）
+//   天色            季节（按日期算，夏暖冬冷；默认北半球）
+//   雾              数据不足、给不出能力估计的那几周
+// 这个文件只算几何（纯函数，可在 Node 里测）：scrollModel 给出各条线和各朵花在画面上的位置，
+// scrollSvg 把读数用的东西（墨线、刻度、月份、可点的花）画成一层 SVG，叠在油画（paint/strokes.js、brush.js）上面。
+// 油画和 SVG 用的是同一份坐标，所以墨线正好压在山脊上。
+
+const { pace, fixed, duration } = __req("core/format.js");
+const { esc, monthTicks, paceTicks, niceTicks } = __req("ui/charts.js");
+
+const DAY = 86400e3;
+const r1 = (x) => Math.round(x * 10) / 10;
+
+/** 把时间线上有值的点按间隔切成几段连续的折线 [[ms, v], …]。孤零零一个点的，向两边各伸半周，成一小段平顶。 */
+function runsOf(points, gapMs) {
+  const out = [];
+  let cur = [];
+  for (const p of points) {
+    if (cur.length && p[0] - cur[cur.length - 1][0] > gapMs) {
+      out.push(cur);
+      cur = [];
+    }
+    cur.push(p);
+  }
+  if (cur.length) out.push(cur);
+  return out.map((run) => (run.length === 1 ? [[run[0][0] - 3.5 * DAY, run[0][1]], [run[0][0] + 3.5 * DAY, run[0][1]]] : run));
+}
+
+/** 这一天有多“暖”（0 冬 … 1 夏），只看日期：七月下旬最暖。 */
+function warmth(ms, tzOffsetMin = 480) {
+  const d = new Date(ms + tzOffsetMin * 60e3);
+  const doy = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / DAY;
+  return 0.5 + 0.5 * Math.cos((2 * Math.PI * (doy - 201)) / 365.25);
+}
+
+/** 这一天山上林子的样子：gold 是秋色（十月下旬到十一月最浓），bare 是落叶（十二月中到二月）。都是 0…1。 */
+function leafTone(ms, tzOffsetMin = 480) {
+  const d = new Date(ms + tzOffsetMin * 60e3);
+  const doy = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / DAY;
+  const tri = (c, w) => Math.max(0, 1 - Math.abs(doy - c) / w);
+  return { gold: tri(308, 42), bare: Math.max(tri(380, 50), tri(15, 50)) };
+}
+
+/**
+ * 长卷的几何。res 是 analyze() 的结果。没有路跑时返回 null。
+ * 返回的坐标都在 W×H 的画面里；F 是画框（油画只画在框里，框外是刻度）。
+ *   X(ms)                    时间 → 横坐标
+ *   vdot / pace / km         三把尺：{ min, max, y(值), ticks }，各管一段高度
+ *   skyline, front           [[ [x, y], … ], …] 几段折线：当前能力（山顶的轮廓）、有氧估计（林线）
+ *   bank                     [[x, y], …] 河的远岸
+ *   fog                      [[x0, x1], …] 起雾的区间
+ *   flowers                  [{ id, x, y, r, heat, title, clipped }]
+ */
+function scrollModel(res, { W = 1040, H = 506 } = {}) {
+  const roads = (res && res.roads) || [];
+  const tl = (res && res.timeline) || [];
+  if (!roads.length || !tl.length) return null;
+  const tz = res.opts.tzOffsetMin;
+  const F = { x: 50, y: 10, w: W - 62, h: H - 44 };
+  const top = F.y;
+  const bottom = F.y + F.h;
+  const left = F.x;
+  const right = F.x + F.w;
+  const t0 = Math.min(roads[0].startMs, tl[0].endMs) - 10 * DAY;
+  const t1 = Math.max(roads[roads.length - 1].startMs, tl[tl.length - 1].endMs) + 10 * DAY;
+  const X = (ms) => left + ((ms - t0) / (t1 - t0)) * F.w;
+
+  // 上半幅：天和山，纵向是 VDOT
+  const fieldTop = top + Math.round(F.h * 0.5);
+  const ok = tl.filter((p) => p.ok && Number.isFinite(p.vdot));
+  const vs = ok.flatMap((p) => [p.vdot, p.vdotAerobic]).filter(Number.isFinite);
+  const vmin = vs.length ? Math.floor(Math.min(...vs) - 1.5) : 30;
+  const vmax = vs.length ? Math.ceil(Math.max(...vs) + 1) : 60;
+  const vY = (v) => fieldTop - 8 - ((v - vmin) / (vmax - vmin)) * (fieldTop - 8 - (top + 34));
+  const gap = (res.opts.stepDays + 3) * DAY;
+  const line = (key) => runsOf(ok.filter((p) => Number.isFinite(p[key])).map((p) => [p.endMs, p[key]]), gap).map((run) => run.map(([ms, v]) => [X(ms), vY(v)]));
+  const skyline = line('vdot');
+  const front = line('vdotAerobic');
+  // 起雾的区间：当前能力断开的地方（两头也算）
+  const fog = [];
+  let at = left;
+  for (const run of skyline) {
+    if (run[0][0] - at > 6) fog.push([at, run[0][0]]);
+    at = run[run.length - 1][0];
+  }
+  if (right - at > 6) fog.push([at, right]);
+
+  // 最下面：河。近岸是画框底边，远岸的高度 = 周跑量
+  const riverH = Math.round(F.h * 0.17);
+  const kms = tl.map((p) => p.volume.weeklyKm).filter(Number.isFinite);
+  const kmMax = Math.max(10, Math.ceil(Math.max(0, ...kms) / 10) * 10);
+  const kY = (k) => bottom - (k / kmMax) * riverH;
+  const bank = tl.filter((p) => Number.isFinite(p.volume.weeklyKm)).map((p) => [X(p.endMs), kY(p.volume.weeklyKm)]);
+  if (bank.length) {
+    bank.unshift([left, bank[0][1]]);
+    bank.push([right, bank[bank.length - 1][1]]);
+  }
+
+  // 中间：田野，纵向是配速（快的在上）。个别特别慢的压在下沿，不让它们把整把尺拉长
+  const runs = roads.filter((a) => a.summary && a.summary.vRun > 0).map((a) => ({ a, p: 1000 / a.summary.vRun }));
+  const ps = runs.map((r) => r.p).sort((x, y) => x - y);
+  const q = (f) => ps[Math.min(ps.length - 1, Math.floor(f * (ps.length - 1)))];
+  const pmin = Math.floor((ps[0] - 8) / 10) * 10;
+  const pmax = Math.ceil(Math.min(ps[ps.length - 1], q(0.95) + 40) / 10) * 10 + 5;
+  const pTop = fieldTop + 16;
+  const pBottom = bottom - riverH - 12;
+  const pY = (p) => pTop + ((p - pmin) / (pmax - pmin)) * (pBottom - pTop);
+  const span = res.hrMax - res.hrRest;
+  const flowers = runs.map(({ a, p }) => {
+    const s = a.summary;
+    const km = s.distance / 1000;
+    const hrr = span > 0 && Number.isFinite(s.hrRun) ? (s.hrRun - res.hrRest) / span : NaN;
+    const day = new Date(a.startMs + tz * 60e3).toISOString().slice(0, 10);
+    return {
+      id: a.id,
+      x: X(a.startMs),
+      y: pY(Math.min(p, pmax)),
+      r: 2.6 + 1.9 * Math.sqrt(Math.max(km, 0)),
+      heat: Number.isFinite(hrr) ? Math.max(0, Math.min(1, (hrr - 0.55) / 0.35)) : 0.5,
+      clipped: p > pmax,
+      title: `${day}：${fixed(km, 1)} km，${duration(s.recS)}，配速 ${pace(s.vRun)}/km，平均心率 ${fixed(s.hrRun, 0)}。点开看这次跑步`,
+    };
+  });
+
+  const last = ok[ok.length - 1] || null;
+  const best = ok.reduce((b, p) => (!b || p.vdot > b.vdot ? p : b), null);
+  return {
+    W,
+    H,
+    F,
+    top,
+    bottom,
+    left,
+    right,
+    fieldTop,
+    riverH,
+    t0,
+    t1,
+    tz,
+    X,
+    warmth: (x) => warmth(t0 + ((x - left) / F.w) * (t1 - t0), tz),
+    leaf: (x) => leafTone(t0 + ((x - left) / F.w) * (t1 - t0), tz),
+    vdot: { min: vmin, max: vmax, y: vY, ticks: niceTicks(vmin, vmax, 4).filter((v) => v > vmin && v < vmax) },
+    pace: { min: pmin, max: pmax, y: pY, ticks: paceTicks(pmin, pmax, 4).filter((v) => v > pmin + 5 && v < pmax - 5) },
+    km: { max: kmMax, y: kY, ticks: [kmMax / 2, kmMax] },
+    skyline,
+    front,
+    bank,
+    fog,
+    flowers,
+    // 能给出估计的每一周：游标可以停在这些地方。i 是时间线上的下标
+    weeks: ok.map((p) => ({ i: tl.indexOf(p), x: X(p.endMs), y: vY(p.vdot), v: p.vdot, day: new Date(p.endMs - 1 + tz * 60e3).toISOString().slice(0, 10) })),
+    last: last ? { x: X(last.endMs), y: vY(last.vdot), v: last.vdot } : null,
+    best: best && best !== last ? { x: X(best.endMs), y: vY(best.vdot), v: best.vdot } : null,
+    months: monthTicks(t0, t1, tz).map((t) => ({ x: X(t.v), label: t.label })),
+    runs: roads.length,
+    from: new Date(roads[0].startMs + tz * 60e3).toISOString().slice(0, 7),
+    to: new Date(roads[roads.length - 1].startMs + tz * 60e3).toISOString().slice(0, 7),
+  };
+}
+
+const pts = (line) => line.map(([x, y]) => `${r1(x)},${r1(y)}`).join(' ');
+
+/**
+ * 读数用的那一层：墨线压在山脊和河岸上，左边三把尺，底下是月份，每朵花上有一个看不见的可点的圆。
+ * 这一层不带任何颜料质感——位置以它为准。
+ * marks 是游标：[{ x, y, color, label }]，每个画一根竖线、山顶上一个点和一个读数。不传就只标“现在”。
+ * 画上每一周有一条看不见的竖条（data-act="cursor"），点它就把游标挪到那一周。
+ */
+function scrollSvg(m, marks) {
+  const { F, left, right, top, bottom } = m;
+  const cursors = marks || (m.last ? [{ x: m.last.x, y: m.last.y, color: '#2350ba', label: `现在 ${fixed(m.last.v)}` }] : []);
+  const o = [`<svg class="scroll-ink" viewBox="0 0 ${m.W} ${m.H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="长卷：${m.runs} 次路跑，${m.from} 到 ${m.to}">`];
+  // 横向的对读线：很淡，只为了把左边的刻度引到画里
+  o.push('<g class="guide">');
+  for (const v of m.vdot.ticks) o.push(`<line x1="${left}" x2="${right}" y1="${r1(m.vdot.y(v))}" y2="${r1(m.vdot.y(v))}"/>`);
+  for (const p of m.pace.ticks) o.push(`<line x1="${left}" x2="${right}" y1="${r1(m.pace.y(p))}" y2="${r1(m.pace.y(p))}"/>`);
+  o.push('</g>');
+  // 墨线：林线（有氧估计，细）、山顶的轮廓（当前能力，粗）、河的远岸（周跑量）
+  o.push('<g class="ridge front">');
+  for (const run of m.front) o.push(`<polyline points="${pts(run)}"/>`);
+  o.push('</g><g class="ridge skyline">');
+  for (const run of m.skyline) o.push(`<polyline points="${pts(run)}"/>`);
+  o.push('</g>');
+  if (m.bank.length) o.push(`<polyline class="ridge bank" points="${pts(m.bank)}"/>`);
+  // 雾里写一句，免得被当成“能力掉到了零”
+  for (const [a, b] of m.fog) if (b - a > 64) o.push(`<text class="fogtext" x="${r1((a + b) / 2)}" y="${r1(m.fieldTop - 34)}" text-anchor="middle">数据不足</text>`);
+  // 山顶上的读数：历史最高（墨色），和每根游标处的值
+  const label = (x, y, text, color) => {
+    const end = x > right - 96;
+    return `<text class="marktext" x="${r1(x + (end ? -7 : 7))}" y="${r1(y - 8)}" text-anchor="${end ? 'end' : 'start'}"${color ? ` style="fill:${color}"` : ''}>${esc(text)}</text>`;
+  };
+  if (m.best && !cursors.some((c) => Math.abs(c.x - m.best.x) < 1)) o.push(`<circle class="markdot" cx="${r1(m.best.x)}" cy="${r1(m.best.y)}" r="3.2"/>${label(m.best.x, m.best.y, `最高 ${fixed(m.best.v)}`)}`);
+  o.push('<g class="cursors">');
+  for (const c of cursors) {
+    o.push(`<line x1="${r1(c.x)}" x2="${r1(c.x)}" y1="${top}" y2="${bottom}" stroke="${c.color}"/><circle class="markdot" cx="${r1(c.x)}" cy="${r1(c.y)}" r="3.6" style="stroke:${c.color}"/>${label(c.x, c.y, c.label, c.color)}`);
+  }
+  o.push('</g>');
+  // 画框
+  o.push(`<rect class="frame" x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/>`);
+  // 三把尺
+  o.push('<g class="rule">');
+  const tick = (y, label) => `<line x1="${left - 5}" x2="${left}" y1="${r1(y)}" y2="${r1(y)}"/><text x="${left - 8}" y="${r1(y + 4)}" text-anchor="end">${esc(label)}</text>`;
+  for (const v of m.vdot.ticks) o.push(tick(m.vdot.y(v), v));
+  // 最下面的配速刻度如果挨着河的刻度，就不标了，免得字叠在一起
+  for (const p of m.pace.ticks) if (m.pace.y(p) < m.km.y(m.km.max) - 15) o.push(tick(m.pace.y(p), `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')}`));
+  for (const k of m.km.ticks) o.push(tick(m.km.y(k), k === m.km.max ? `${k} km` : k));
+  o.push(`<text class="unit" x="${left - 8}" y="${top + 12}" text-anchor="end">VDOT</text>`);
+  o.push(`<text class="unit" x="${left - 8}" y="${m.fieldTop + 8}" text-anchor="end">配速</text>`);
+  // 月份
+  let free = -Infinity;
+  for (const t of m.months) {
+    const w = t.label.length * 9;
+    o.push(`<line x1="${r1(t.x)}" x2="${r1(t.x)}" y1="${bottom}" y2="${bottom + 4}"/>`);
+    if (t.x - w / 2 < free) continue;
+    free = t.x + w / 2 + 4;
+    o.push(`<text x="${r1(t.x)}" y="${bottom + 18}" text-anchor="middle">${esc(t.label)}</text>`);
+  }
+  o.push('</g>');
+  // 每一周一条可点的竖条（透明，最宽 14）：点它，游标就到那一周。画在花的下面，花仍然点得到
+  o.push('<g class="weeks">');
+  m.weeks.forEach((w, k) => {
+    const x0 = Math.max(left, w.x - 7, k ? (m.weeks[k - 1].x + w.x) / 2 : -Infinity);
+    const x1 = Math.min(right, w.x + 7, k + 1 < m.weeks.length ? (w.x + m.weeks[k + 1].x) / 2 : Infinity);
+    o.push(`<rect x="${r1(x0)}" y="${top}" width="${r1(x1 - x0)}" height="${bottom - top}" data-act="cursor" data-i="${w.i}"><title>截至 ${w.day} 的这一周：当前能力 ${fixed(w.v)}。点一下，下面换成这一周</title></rect>`);
+  });
+  o.push('</g>');
+  // 每朵花一个可点的圆（透明），悬停出数，点开看那次跑步
+  o.push('<g class="hits">');
+  for (const f of m.flowers) o.push(`<circle cx="${r1(f.x)}" cy="${r1(f.y)}" r="${r1(Math.max(f.r, 6))}" data-act="detail" data-id="${esc(f.id)}"><title>${esc(f.title)}</title></circle>`);
+  o.push('</g></svg>');
+  return o.join('');
+}
+
+exports.warmth = warmth;
+exports.leafTone = leafTone;
+exports.scrollModel = scrollModel;
+exports.scrollSvg = scrollSvg;
+
+};
 // ---- ui/view.js ----
 __defs["ui/view.js"] = function (exports) {
 // 页面渲染：state → HTML 字符串。纯函数，不碰 DOM，测试里直接对字符串断言。
+//
+// 页面的骨架：
+//   · 最上面是一幅长卷，画的是全部历史；上面有一根游标，停在某一周。
+//   · 游标所在的那一周是“这一刻”。下面的内容都是这一刻的切面：能跑多快、各心率的配速、步子。
+//     游标不在“对照”的那一周时，两个时刻并排比（只有两种颜色：对照是群青，游标是朱砂）。对照默认是现在。
+//   · 其余的凭据（最佳段落、回测、活动表、设置、方法）收在“画的背面”，默认合着。
 
-const { lineChart, extent, monthTicks, paceTicks, esc, inkOf, swatch, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET, TEAL } = __req("ui/charts.js");
+const { lineChart, extent, monthTicks, paceTicks, esc, inkOf, swatch, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET } = __req("ui/charts.js");
 const { abilityChart, strideStrip } = __req("ui/plots.js");
 const { pace, duration, fixed, distance, effortName } = __req("core/format.js");
 const { HR_GRID, hrPaceCurve, runDetail, KIND_LABEL } = __req("core/report.js");
 const { BAND } = __req("core/analysis.js");
-const { frontispiece, withPlates } = __req("ui/ornaments.js");
+const { frontispiece } = __req("ui/ornaments.js");
+const { scrollSvg } = __req("ui/paint/scroll.js");
 
-/** 卷首图。进场动画由外层的 .enter 决定，只有首页带：报告页每次操作都整页重画，进场动画会反复播放。 */
+/** 卷首图。进场动画由外层的 .enter 决定，只有首页带。 */
 const frontis = (caption) => `<figure class="frontis">${frontispiece()}<figcaption>${caption}</figcaption></figure>`;
 
 const DAY = 86400e3;
@@ -5405,6 +5733,22 @@ const paceFmt = (s) => {
   return `${m}:${String(Math.round(s - m * 60)).padStart(2, '0')}`;
 };
 const secPerKm = (v) => 1000 / v;
+
+/** 对照的时刻用群青，游标所在的时刻（和对照不是同一周时）用朱砂。 */
+const REF = GLASS;
+const CUR = MADDER;
+
+/**
+ * 页面上正在看的一个或两个时刻：[{ p（报告里的时期）, color, name }]。
+ * 只有一个时，游标就停在对照上；有两个时，第一个是对照，最后一个是游标。
+ */
+function roles(rep) {
+  const ps = rep.periods;
+  if (!ps.length) return [];
+  const name = (p) => (p.index === rep.latestIndex ? '现在' : p.day);
+  const ref = { p: ps[0], color: REF, name: name(ps[0]) };
+  return ps.length === 1 ? [ref] : [ref, { p: ps[ps.length - 1], color: CUR, name: name(ps[ps.length - 1]) }];
+}
 
 function render(state) {
   if (state.phase === 'idle' || state.phase === 'error') return renderLanding(state);
@@ -5441,218 +5785,295 @@ function renderLoading(state) {
 function renderReport(state) {
   const rep = state.report;
   const res = state.res;
-  return `<header class="top">
-  <h1>路跑能力分析</h1>
-  <form class="settings" data-form="settings" onsubmit="return false">
-    <label>最大心率 <input name="hrMax" type="number" min="140" max="230" placeholder="${res.hrMax}" value="${esc(state.settings.hrMax ?? '')}"></label>
-    <label>静息心率 <input name="hrRest" type="number" min="30" max="100" value="${esc(state.settings.hrRest)}"></label>
-    <label>时期长度 <select name="windowDays">${[28, 42, 56, 84].map((d) => `<option value="${d}"${+state.settings.windowDays === d ? ' selected' : ''}>${d / 7} 周</option>`).join('')}</select></label>
-    <button type="button" data-act="recompute">重新计算</button>
-    <button type="button" data-act="pick" class="secondary">换数据</button>
-  </form>
-  ${fileInputs()}
-</header>
+  return `${topBar(state)}
 <main class="report">
-${frontis('卷首 · 温室、园圃与标本')}
+${scrollHtml(state)}
 ${state.note ? `<p class="note">${esc(state.note)}</p>` : ''}
-${overviewHtml(rep, state)}
-${withPlates(
-  [currentHtml(rep, res), trendHtml(rep, res), periodsHtml(rep, res), enduranceHtml(rep, res), formHtml(rep, res), pbHtml(rep, state), backtestHtml(rep), activitiesHtml(rep, state)].join('\n'),
-)}
-<section class="about">${methodsHtml()}</section>
+${state.detailId ? detailHtml(state) : ''}
+${stripsHtml(rep, res, state)}
+${momentHtml(rep, res)}
+${periodsHtml(rep, res)}
+${formHtml(rep, res)}
+${backHtml(rep, state)}
 </main>`;
 }
 
-function overviewHtml(rep, state) {
-  const o = rep.overview;
-  const kinds = Object.entries(o.byKind)
-    .map(([k, n]) => `${KIND_LABEL[k] || k} ${n}`)
-    .join('，');
-  return `<section class="overview">
-  <div class="cards">
-    <div class="card"><b>${o.byKind.road || 0}</b><span>次路跑（${esc(o.from)} ~ ${esc(o.to)}）</span></div>
-    <div class="card"><b>${o.hrMax}</b><span>最大心率${o.hrMaxEstimated ? '（从数据估计，可在上面改）' : ''}</span></div>
-    <div class="card"><b>${o.tau} 秒</b><span>心率响应时间常数 τ</span></div>
-    <div class="card"><b>${fixed(o.k, 2)}</b><span>心率推算 → 实测的标定系数（${o.calibrationPoints} 个时期）</span></div>
-  </div>
-  <p class="muted">共 ${o.total} 个活动：${esc(kinds)}${o.failed ? `，${o.failed} 个读不了` : ''}。只有路跑进入分析。清洗时修掉了 ${o.repaired.toLocaleString()} 个坏点（共 ${o.points.toLocaleString()} 个轨迹点）。${state.skipped && state.skipped.length ? `跳过了 ${state.skipped.length} 个非 TCX 文件。` : ''}</p>
-</section>`;
+/** 一个可以展开、合上的标题。合着的时候里面的东西不渲染。 */
+const fold = (key, open, text) => `<button type="button" class="fold" data-act="toggle" data-k="${key}" aria-expanded="${open}"><span class="tri">${open ? '▾' : '▸'}</span>${text}</button>`;
+const isOpen = (state, key) => !!(state.open && state.open[key]);
+
+/** 顶栏：游标在哪一周，往前往后挪一周。它一直贴在窗口顶上，往下读的时候也能换周。 */
+function topBar(state) {
+  const rep = state.report;
+  const tl = rep.timeline;
+  const cur = rep.cursorIndex;
+  const usable = (i) => tl[i] && tl[i].ok && Number.isFinite(tl[i].vdot);
+  const has = (d) => tl.some((_, i) => usable(i) && (d < 0 ? i < cur : i > cur));
+  const rs = roles(rep);
+  const pinned = rs.length && rs[0].p.index !== rep.latestIndex;
+  let stepper = '';
+  if (cur >= 0) {
+    const isNow = cur === rep.latestIndex;
+    stepper = `<div class="stepper">
+    <button type="button" class="step" data-act="step" data-d="-1"${has(-1) ? '' : ' disabled'} title="往前一周">◀</button>
+    <span class="when" style="color:${inkOf(rs.length === 2 ? CUR : REF)}">${isNow ? '现在' : '那时'}<small>截至 ${esc(tl[cur].day)}</small></span>
+    <button type="button" class="step" data-act="step" data-d="1"${has(1) ? '' : ' disabled'} title="往后一周">▶</button>
+    ${isNow ? '' : '<button type="button" class="link" data-act="now">回到现在</button>'}
+    ${rs.length === 2 ? `<span class="versus">对照：<b style="color:${inkOf(REF)}">${esc(rs[0].name)}</b></span><button type="button" class="link" data-act="pin" title="把这一周定为对照，再去挑别的周来和它比">把这一周设为对照</button>` : ''}
+    ${pinned ? '<button type="button" class="link" data-act="unpin">对照改回现在</button>' : ''}
+  </div>`;
+  }
+  return `<header class="top">
+  <h1>路跑能力分析</h1>
+  ${stepper}
+  <button type="button" data-act="pick" class="secondary">换数据</button>
+  ${fileInputs()}
+</header>`;
 }
 
-function currentHtml(rep, res) {
-  const p = rep.latest;
-  if (!p) return '<section><h2>当前能力</h2><p>最近的数据不足以拟合心率模型（需要 6 周内至少 3 次路跑、1.5 小时跑动）。</p></section>';
+/**
+ * 长卷：整份数据画成的一幅风景。油画画在 canvas 上（main.js 负责落笔），读数用的墨线、刻度、游标叠在上面。
+ * 图下面的几行是读画的办法，也是新来的人唯一需要先看的东西。
+ */
+function scrollHtml(state) {
+  const m = state.scroll;
+  if (!m) return '';
+  const rep = state.report;
+  const marks = roles(rep).map((r) => {
+    const p = rep.timeline[r.p.index];
+    return { x: m.X(p.endMs), y: m.vdot.y(p.vdot), color: r.color, label: `${r.name} ${fixed(p.vdot)}` };
+  });
+  const chip = (inner) => `<svg width="30" height="16" aria-hidden="true">${inner}</svg>`;
+  const items = [
+    [chip(`<path d="M15 1V15" stroke="${REF}" stroke-width="1.6"/><circle cx="15" cy="6" r="3" fill="#fbf8f1" stroke="${REF}" stroke-width="1.5"/>`), '<b>竖线</b>是游标，停在哪一周，下面的内容就是哪一周的。点画上别的地方，游标就过去，并和“现在”并排比。'],
+    [chip('<path d="M1 15L8 5L17 7L29 2V15Z" fill="#c3b4d8"/><path d="M1 15L8 5L17 7L29 2" fill="none" stroke="#3a3560" stroke-width="1.5"/>'), '<b>山顶的轮廓</b>是当前能力（VDOT），越高越强，刻度在左边。'],
+    [chip('<path d="M1 15L8 5L17 7L29 2V15Z" fill="#c3b4d8"/><path d="M1 15L8 10L17 11L29 8V15Z" fill="#5fa67c"/><path d="M1 15L8 10L17 11L29 8" fill="none" stroke="#1f4d3d" stroke-width="1"/>'), '<b>林线</b>是只凭心率推算的有氧能力：林子长到这个高度为止。林线以上露着山岩的那一截，是近 12 周实跑出的成绩比心率推算高出来的部分。'],
+    [chip('<circle cx="6" cy="9" r="3.4" fill="#3558d2"/><circle cx="15" cy="7" r="4.4" fill="#a652c6"/><circle cx="25" cy="9" r="3" fill="#e8391a"/>'), '<b>每朵花</b>是一次路跑：位置越高配速越快，花越大跑得越远，从蓝到红是心率从低到高。点一朵看那次跑步。'],
+    [chip('<path d="M1 9Q8 4 15 8T29 6V15H1Z" fill="#6f9fdc"/><path d="M1 9Q8 4 15 8T29 6" fill="none" stroke="#1f4a66" stroke-width="1.2"/>'), '<b>河</b>是近 8 周的平均周跑量，河面越宽跑得越多。'],
+    [chip('<rect x="1" y="2" width="13" height="12" fill="#f6e8c6"/><rect x="16" y="2" width="13" height="12" fill="#dfe1ee"/>'), '<b>天色</b>跟着季节走，夏天暖、冬天冷（天热时同样的配速心率会偏高）。<b>起雾</b>的地方是那几周跑得太少，估不出能力。'],
+  ];
+  return `<figure class="handscroll">
+  <div class="scroll-stage"><canvas class="scroll-paint" data-key="${esc(state.scrollKey ?? '')}" width="${m.W}" height="${m.H}"></canvas>${scrollSvg(m, marks)}</div>
+  <figcaption><p class="scroll-title">${m.runs} 次路跑，${esc(m.from)} 至 ${esc(m.to)}　·　时间从左往右</p>
+  <ul class="scroll-key">${items.map(([c, t]) => `<li>${c}<span>${t}</span></li>`).join('')}</ul></figcaption>
+</figure>`;
+}
+
+/**
+ * 画里放不下的几条时间序列：和长卷用同一根时间轴（左右边距一样，上下对得齐），游标的竖线也画在上面。默认合着。
+ */
+function stripsHtml(rep, res, state) {
+  const m = state.scroll;
+  if (!m) return '';
+  const open = isOpen(state, 'strips');
+  const head = fold('strips', open, '同一根时间轴上的其它指标：预测配速、心率漂移、有氧解耦、步频');
+  if (!open) return `<div class="strips">${head}</div>`;
+  const tl = rep.timeline.filter((p) => p.ok);
+  const x = { min: m.t0, max: m.t1, ticks: monthTicks(m.t0, m.t1, res.opts.tzOffsetMin) };
+  const base = { width: m.W, x, margin: { left: m.left, right: m.W - m.right }, vlines: roles(rep).map((r) => ({ x: rep.timeline[r.p.index].endMs, color: r.color })) };
+  const gap = 10 * DAY;
+  const charts = [];
+  if (tl.length) {
+    const keys = [
+      ['5k', '5 km', 5000],
+      ['10k', '10 km', 10000],
+      ['hm', '半马', 21097.5],
+      ['fm', '全马', 42195],
+    ];
+    // 全马的预测区间也要算进纵轴范围，不然色带会被图框裁掉
+    const paces = tl.flatMap((p) => [...keys.map(([k, , d]) => (p.predictions[k] ? p.predictions[k].time / (d / 1000) : NaN)), ...(p.predictions.fm ? [p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195] : [])]);
+    const [pmin, pmax] = extent(paces, 0.06);
+    charts.push(
+      lineChart({
+        ...base,
+        id: 'racepace',
+        height: 260,
+        y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km（越往上越快）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
+        series: keys.map(([k, label, d], j) => ({
+          label,
+          color: COLORS[j],
+          points: tl.map((p) => [p.endMs, p.predictions[k] ? p.predictions[k].time / (d / 1000) : NaN]),
+          band: k === 'fm' ? tl.filter((p) => p.predictions.fm).map((p) => [p.endMs, p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195]) : null,
+          gapX: gap,
+        })),
+        legend: true,
+        caption: '全马那道宽的色带是预测区间。数据不足的周（断开处）不给预测。',
+      }),
+      lineChart({
+        ...base,
+        id: 'drift',
+        height: 180,
+        y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
+        series: [{ color: OCHRE, points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
+        hlines: [{ y: 0 }],
+        caption: '漂移是模型里“每跑 1 小时，同配速心率升高多少”，越小说明长时间维持配速的能力越好（也受气温影响）。',
+      }),
+    );
+  }
+  const dc = rep.decouplings;
+  if (dc.length) {
+    charts.push(
+      lineChart({
+        ...base,
+        id: 'decouple',
+        height: 180,
+        y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
+        hlines: [{ y: 5, color: LEAF }],
+        dots: dc.map((d) => ({ x: d.startMs, y: d.pct, color: d.pct < 5 ? LEAF : MADDER, act: 'detail', data: { id: d.id }, title: `${d.day}：${fixed(d.pct)}%，${fixed(d.minutes, 0)} 分钟` })),
+        caption: '有氧解耦是 Friel 的 Pa:HR：匀速跑后半程的“配速/心率”比前半程差多少，低于 5%（绿线）一般认为有氧耐力撑得住这个时长。点圆点看那次跑步。',
+      }),
+    );
+  }
+  const f = rep.form;
+  if (f && f.curve.length) {
+    const runs = f.perRun;
+    const band = (b) => `${pace(b.lo)}~${pace(b.hi)}`;
+    const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
+    const bandDots = (key, color, name) =>
+      runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3.2, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
+    charts.push(
+      lineChart({
+        ...base,
+        id: 'cadtrend',
+        height: 200,
+        y: { min: bmin, max: bmax, label: '每次跑步在固定配速档的步频 步/分', format: (v) => v.toFixed(0) },
+        series: [{ label: `慢跑档 ${band(f.bands.easy)}`, color: GLASS, points: [] }, ...(f.bands.fast ? [{ label: `快跑档 ${band(f.bands.fast)}`, color: MADDER, points: [] }] : [])],
+        dots: [...bandDots('easy', GLASS, '慢跑档'), ...bandDots('fast', MADDER, '快跑档')],
+        legend: true,
+        caption: '同一配速下步频变了，可能是刻意调整、换鞋，也可能只是状态不同，数据分不出原因。',
+      }),
+    );
+    const lates = runs.filter((r) => r.late);
+    if (lates.length) {
+      const ds = lates.map((r) => r.late.d);
+      charts.push(
+        lineChart({
+          ...base,
+          id: 'cadlate',
+          height: 200,
+          y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，折算到同配速）' },
+          hlines: [{ y: 0 }, { y: -2, color: MADDER }],
+          dots: lates.map((r) => ({
+            x: r.startMs,
+            y: r.late.d,
+            color: r.late.d < -2 ? MADDER : LEAF,
+            act: 'detail',
+            data: { id: r.id },
+            title: `${r.day}：${r.late.d >= 0 ? '+' : ''}${fixed(r.late.d)} 步/分，同时心率 ${r.late.dHr >= 0 ? '+' : ''}${fixed(r.late.dHr, 0)}；可用 ${fixed(r.late.minutes, 0)} 分钟`,
+          })),
+          caption: '后 1/3 比前 1/3；红线以下算明显下降，通常和疲劳有关。',
+        }),
+      );
+    }
+  }
+  return `<div class="strips open">${head}${charts.join('')}</div>`;
+}
+
+/** 这一刻：三句白话、各距离的预测、能力曲线。有对照时并排给出对照的预测。 */
+function momentHtml(rep, res) {
+  const rs = roles(rep);
+  if (!rs.length) return '<section class="moment"><h2>现在</h2><p>最近的数据不足以拟合心率模型（需要 6 周内至少 3 次路跑、1.5 小时跑动）。</p></section>';
+  const cur = rs[rs.length - 1];
+  const ref = rs.length === 2 ? rs[0] : null;
+  const tl = rep.timeline;
+  const p = tl[cur.p.index];
+  const q = ref ? tl[ref.p.index] : null;
+  const isNow = cur.p.index === rep.latestIndex;
+  const usable = tl.filter((x) => x.ok && Number.isFinite(x.vdot));
+  const five = (x) => (x && x.predictions['5k'] ? x.predictions['5k'].time : NaN);
+  const delta = (a, b) => `${a < b ? '快' : '慢'} ${duration(Math.abs(a - b))}`;
+
+  // 三句白话：能跑多快；和别的时候比；凭什么
+  const can = [
+    ['5k', '5 公里'],
+    ['10k', '10 公里'],
+    ['hm', '半马'],
+    ['fm', '全马'],
+  ]
+    .filter(([k]) => p.predictions[k])
+    .map(([k, n]) => `${n} <b>${duration(p.predictions[k].time)}</b>${p.predictions[k].caveat ? '<small>（跑量不够，只是理论值）</small>' : ''}`);
+  const facts = [`${isNow ? '现在' : '那时'}大约能跑：${can.join('，')}。`];
+  if (q) {
+    if (Number.isFinite(five(p)) && Number.isFinite(five(q))) facts.push(`<span style="color:${inkOf(cur.color)}">${esc(cur.name)}</span>比<span style="color:${inkOf(ref.color)}">${esc(ref.name)}</span>：5 公里${delta(five(p), five(q))}（${duration(five(p))} 对 ${duration(five(q))}）。`);
+  } else {
+    const target = p.endMs - 84 * DAY;
+    const old = usable.filter((x) => Math.abs(x.endMs - target) <= 35 * DAY).reduce((b, x) => (!b || Math.abs(x.endMs - target) < Math.abs(b.endMs - target) ? x : b), null);
+    const best = usable.reduce((b, x) => (!b || x.vdot > b.vdot ? x : b), null);
+    let s = old && Number.isFinite(five(old)) ? `比 ${Math.round((p.endMs - old.endMs) / (7 * DAY))} 周前（${esc(old.day)}）：5 公里${delta(five(p), five(old))}。` : '三个月前那段时间数据不足，没法和那时比。';
+    if (best && best !== p && Number.isFinite(five(best))) s += `历史最高在 ${esc(best.day)}，那时 5 公里 ${duration(five(best))}。`;
+    facts.push(s + '想和某一周细比，点画上那一周。');
+  }
+  const thin = p.nRuns < 6 || p.runHours < 4;
+  facts.push(`依据此前 ${res.opts.windowDays / 7} 周的 ${p.nRuns} 次路跑、${fixed(p.runHours)} 小时跑动数据。${thin ? '数据偏少，心率模型主要靠全部历史数据的形状撑着，结果只能粗看。' : ''}`);
+
   const rows = rep.distances
     .map((d) => {
       const pr = p.predictions[d.key];
       if (!pr) return '';
-      return `<tr${pr.caveat ? ' class="caveat"' : ''}><td>${esc(d.label)}</td><td class="num big">${duration(pr.time)}</td><td class="num">${duration(pr.lo)} ~ ${duration(pr.hi)}</td><td class="num">${pace(d.m / pr.time)}</td><td>${esc(pr.method)}${pr.caveat ? `<br><small class="warn">${esc(pr.caveat)}</small>` : ''}</td></tr>`;
+      const other = q && q.predictions[d.key];
+      return `<tr${pr.caveat ? ' class="caveat"' : ''}><td>${esc(d.label)}</td><td class="num big">${duration(pr.time)}</td>${q ? `<td class="num">${other ? duration(other.time) : '—'}</td>` : ''}<td class="num">${duration(pr.lo)} ~ ${duration(pr.hi)}</td><td class="num">${pace(d.m / pr.time)}</td><td>${esc(pr.method)}${pr.caveat ? `<br><small class="warn">${esc(pr.caveat)}</small>` : ''}</td></tr>`;
     })
     .join('');
   const pe = p.perfEffort;
   const vol = p.volume;
-  const thin = p.nRuns < 6 || p.runHours < 4;
-  return `<section class="current">
-  <h2>当前能力（截至 ${esc(p.day)}）</h2>
-  <p class="${thin ? 'note' : 'muted'}">依据此前 ${res.opts.windowDays / 7} 周的 ${p.nRuns} 次路跑、${fixed(p.runHours)} 小时跑动数据。${thin ? '数据偏少，心率模型主要靠全部历史数据的形状撑着，结果只能粗看。' : ''}</p>
+  return `<section class="moment">
+  <h2>${isNow ? '现在' : `那时 · 截至 ${esc(p.day)}`}</h2>
+  <ul class="plain">${facts.map((s) => `<li>${s}</li>`).join('')}</ul>
+  <table class="pred"><thead><tr><th>距离</th><th style="color:${inkOf(cur.color)}">${esc(cur.name)}的预测</th>${q ? `<th style="color:${inkOf(ref.color)}">${esc(ref.name)}</th>` : ''}<th>区间</th><th>配速</th><th>依据</th></tr></thead><tbody>${rows}</tbody></table>
+  ${rep.ability ? abilityChart(rep.ability, { color: cur.color }) + `<p class="muted">上图把预测和实际跑出过的段落放在同一根配速轴上。点在线的下方，是训练里那一段比预测的比赛配速慢——训练不是比赛，这很正常；点贴着线或在线的上方，说明这个配速已经做到过。点一下圆点可以看那次跑步。</p>` : ''}
   <div class="layers">
-    <div><b>${fixed(p.vdotAerobic)}</b><span>有氧估计<br><small>心率模型推算 × 标定</small></span></div>
+    <div><b>${fixed(p.vdotAerobic)}</b><span>有氧估计（林线）<br><small>心率模型推算 × 标定</small></span></div>
     <div><b>${fixed(p.vdotPerf)}</b><span>近 12 周实测<br><small>${pe ? `${esc(pe.day)} ${esc(effortName(pe.m))} ${duration(pe.timeS)}` : '无 3 km 以上段落'}</small></span></div>
     <div><b>${fixed(p.vdotShort)}</b><span>速度储备<br><small>1–2 km 最佳段落</small></span></div>
-    <div><b>${fixed(vol.weeklyKm, 0)} km</b><span>近 8 周周跑量<br><small>最长一次 ${fixed(vol.longestKm, 1)} km</small></span></div>
+    <div><b>${fixed(vol.weeklyKm, 0)} km</b><span>近 8 周周跑量（河宽）<br><small>最长一次 ${fixed(vol.longestKm, 1)} km</small></span></div>
   </div>
-  <table class="pred"><thead><tr><th>距离</th><th>预测</th><th>区间</th><th>配速</th><th>依据</th></tr></thead><tbody>${rows}</tbody></table>
-  ${rep.ability ? abilityChart(rep.ability) + `<p class="muted">上图把预测和实际跑出过的段落放在同一根配速轴上。点在线的下方，是训练里那一段比预测的比赛配速慢——训练不是比赛，这很正常；点贴着线或在线的上方，说明这个配速已经做到过。点一下圆点可以看那次跑步。</p>` : ''}
-  <p class="muted">数字是 VDOT（Daniels 的跑步能力指数）。预测取“有氧估计”和“实测”中较高的那个为基础；10 km 以上再按跑量和训练配速（Tanda 公式）放慢，3 km 以下按速度储备加快。区间至少 ±${Math.round(BAND * 100)}%，这是回测的平均误差。没有校正气温：主要在热天训练的时期，预测偏保守。</p>
+  <p class="muted">数字是 VDOT（Daniels 的跑步能力指数）。预测取“有氧估计”和“实测”中较高的那个为基础（就是画里的山顶）；10 km 以上再按跑量和训练配速（Tanda 公式）放慢，3 km 以下按速度储备加快。区间至少 ±${Math.round(BAND * 100)}%，这是回测的平均误差。没有校正气温：主要在热天训练的时期，预测偏保守。</p>
 </section>`;
 }
 
-function trendHtml(rep, res) {
-  const tl = rep.timeline.filter((p) => p.ok);
-  if (!tl.length) return '';
-  const tz = res.opts.tzOffsetMin;
-  const x = { min: tl[0].endMs - 7 * DAY, max: tl[tl.length - 1].endMs + 7 * DAY };
-  x.ticks = monthTicks(x.min, x.max, tz);
-  const vals = tl.flatMap((p) => [p.vdotAerobic, p.vdotPerf, p.vdot]);
-  const [ymin, ymax] = extent(vals, 0.08);
-  const sel = new Map(rep.selected.map((i, k) => [i, COLORS[k % COLORS.length]]));
-  const gap = 10 * DAY;
-  const vdotChart = lineChart({
-    id: 'vdot',
-    height: 340,
-    x,
-    y: { min: ymin, max: ymax, label: 'VDOT', format: (v) => v.toFixed(0) },
-    series: [
-      { label: '有氧估计', color: LEAF, width: 1.5, points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
-      { label: '近 12 周实测', color: MADDER, points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.5, dash: '5 3' },
-      { label: '当前能力', color: INK, points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 2.4 },
-    ],
-    vlines: rep.selected.map((i) => ({ x: rep.timeline[i].endMs, color: sel.get(i) })),
-    dots: tl.map((p) => {
-      const i = rep.timeline.indexOf(p);
-      return {
-        x: p.endMs,
-        y: p.vdot,
-        r: sel.has(i) ? 6.5 : 3.6,
-        color: sel.get(i) || INK,
-        act: 'period',
-        data: { i },
-        title: `${p.day}：当前 ${fixed(p.vdot)}，有氧 ${fixed(p.vdotAerobic)}，实测 ${fixed(p.vdotPerf)}；${p.nRuns} 次路跑 ${fixed(p.runHours)} 小时（点击加入/移出对比）`,
-      };
-    }),
-    endLabels: true,
-  });
-  const keys = [
-    ['5k', '5 km', 5000],
-    ['10k', '10 km', 10000],
-    ['hm', '半马', 21097.5],
-    ['fm', '全马', 42195],
-  ];
-  // 全马的预测区间也要算进纵轴范围，不然色带会被图框裁掉
-  const paces = tl.flatMap((p) => [...keys.map(([k, , m]) => (p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN)), ...(p.predictions.fm ? [p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195] : [])]);
-  const [pmin, pmax] = extent(paces, 0.06);
-  const paceChart = lineChart({
-    id: 'racepace',
-    height: 320,
-    x,
-    y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km（越往上越快）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
-    series: keys.map(([k, label, m], j) => ({
-      label,
-      color: COLORS[j],
-      points: tl.map((p) => [p.endMs, p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN]),
-      band: k === 'fm' ? tl.filter((p) => p.predictions.fm).map((p) => [p.endMs, p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195]) : null,
-      gapX: gap,
-    })),
-    endLabels: true,
-  });
-  return `<section class="trend">
-  <h2>各时期能力</h2>
-  <p class="muted">每周算一次，每次只用此前 ${res.opts.windowDays / 7} 周的路跑（越近权重越大），所以图上每个点是一个“时期”。带颜色的大点和竖虚线是正在对比的几个时期：后面“不同时期：各心率能跑多快”和“步频与步幅”两章里，同一颜色的曲线和表格列就是它们。<b>点任意一个点</b>把那个时期加进去，再点一次移出。${rep.selected.length ? `<button type="button" class="link" data-act="reset-periods">恢复默认对比</button>` : ''}</p>
-  ${vdotChart}
-  ${paceChart}
-  <p class="muted">全马那道宽的色带是预测区间。数据不足的周（断开处）不给预测。</p>
-</section>`;
-}
-
+/** 各心率能跑多快：这一刻（和对照）的心率–稳态配速曲线和表。 */
 function periodsHtml(rep, res) {
-  if (!rep.periods.length) return '';
-  const curves = rep.periods.map((p) => p.curve);
-  const allV = curves.flat().map(([, v]) => secPerKm(v));
+  const rs = roles(rep).filter((r) => r.p.curve.length);
+  if (!rs.length) return '';
+  const cur = rs[rs.length - 1];
+  const curves = rs.map((r) => r.p.curve);
+  const model = res.timeline[cur.p.index].model;
+  const late = model ? hrPaceCurve(model, 1) : [];
+  const allV = [...curves.flat(), ...late].map(([, v]) => secPerKm(v));
   const [pmin, pmax] = extent(allV, 0.05);
-  const hrs = curves.flat().map(([h]) => h);
+  const hrs = [...curves.flat(), ...late].map(([h]) => h);
   const [hmin, hmax] = [Math.min(...hrs, 140) - 2, Math.max(...hrs, 175) + 2];
-  const latest = rep.periods[rep.periods.length - 1];
-  const late = res.timeline[latest.index].model ? hrPaceCurve(res.timeline[latest.index].model, 1) : [];
   const chart = lineChart({
     id: 'hrpace',
-    height: 390,
+    height: 380,
     x: { min: hmin, max: hmax, label: '心率', format: (v) => `${v}` },
     y: { min: pmin, max: pmax, invert: true, label: '稳态配速 /km（平地、刚开始跑）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
-    series: [
-      ...rep.periods.map((p, k) => ({ label: `${p.fromDay.slice(2)}~${p.day.slice(2)}`, color: COLORS[k % COLORS.length], points: p.curve.map(([h, v]) => [h, secPerKm(v)]) })),
-      { label: '最近时期·跑 1 小时后', color: COLORS[(rep.periods.length - 1) % COLORS.length], dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) },
-    ],
-    // 各条线的末端都挤在右上角，逐条标注会牵出一把交叉的线；右下角是空的，按时间先后列在那里
+    series: [...rs.map((r) => ({ label: r.name, color: r.color, width: 2, points: r.p.curve.map(([h, v]) => [h, secPerKm(v)]) })), { label: `${cur.name}·跑 1 小时后`, color: cur.color, dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) }],
     key: 'se',
   });
-  const head = rep.periods.map((p, k) => `<th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(p.fromDay.slice(5))}~${esc(p.day.slice(5))}<br><small>${p.nRuns} 次 ${fixed(p.runHours)} 小时</small></th>`).join('');
-  const body = HR_GRID.map((hr, r) => {
-    const cells = rep.periods.map((p) => {
-      const c = p.rows[r];
+  const two = rs.length === 2;
+  const head = rs.map((r) => `<th style="color:${inkOf(r.color)}">${esc(r.name)}<br><small>${esc(r.p.fromDay.slice(5))}~${esc(r.p.day.slice(5))}，${r.p.nRuns} 次 ${fixed(r.p.runHours)} 小时</small></th>`).join('');
+  const body = HR_GRID.map((hr, k) => {
+    const cs = rs.map((r) => r.p.rows[k]);
+    const cells = cs.map((c) => {
       if (!c || !Number.isFinite(c.v)) return '<td class="num">—</td>';
       return `<td class="num${c.inRange ? '' : ' faint'}" title="${c.inRange ? '' : '超出这个时期的训练速度范围，是外推的'}">${pace(c.v)}</td>`;
     });
-    return `<tr><th>${hr}</th>${cells.join('')}</tr>`;
+    let diff = '';
+    if (two) {
+      const [a, b] = cs;
+      const d = a && b && Number.isFinite(a.v) && Number.isFinite(b.v) ? Math.round(secPerKm(b.v)) - Math.round(secPerKm(a.v)) : NaN;
+      diff = `<td class="num${a && b && a.inRange && b.inRange ? '' : ' faint'}">${Number.isFinite(d) ? (d === 0 ? '一样' : `${d < 0 ? '快' : '慢'} ${Math.abs(d)} 秒`) : '—'}</td>`;
+    }
+    return `<tr><th>${hr}</th>${cells.join('')}${diff}</tr>`;
   }).join('');
-  const extra = rep.periods.map((p) => `<td class="num">${fixed(p.drift)}</td>`).join('');
-  const vd = rep.periods.map((p) => `<td class="num">${fixed(p.vdot)}</td>`).join('');
+  const pad = two ? '<td></td>' : '';
   return `<section class="periods">
-  <h2>不同时期：各心率能跑多快</h2>
+  <h2>各心率能跑多快</h2>
   <p class="muted">这是从心率动力学模型里取出的“稳态”关系：已经扣除心率滞后（时间常数 ${res.tau} 秒）、坡度（换算成平地等效配速）、当天状态，并按刚开始跑（漂移为 0）计算。灰色是超出该时期训练速度范围的外推值。乳酸阈以上心率不再稳定，那一段（通常是最高的几档）只作参考。</p>
   ${chart}
-  <table class="grid-table"><thead><tr><th>心率</th>${head}</tr></thead><tbody>${body}
-  <tr class="sep"><th>漂移 bpm/时</th>${extra}</tr><tr><th>当前 VDOT</th>${vd}</tr></tbody></table>
-</section>`;
-}
-
-function enduranceHtml(rep, res) {
-  const tl = rep.timeline.filter((p) => p.ok);
-  if (!tl.length) return '';
-  const tz = res.opts.tzOffsetMin;
-  const x = { min: tl[0].endMs - 7 * DAY, max: tl[tl.length - 1].endMs + 7 * DAY };
-  x.ticks = monthTicks(x.min, x.max, tz);
-  const gap = 10 * DAY;
-  const drift = lineChart({
-    id: 'drift',
-    width: 330,
-    height: 236,
-    x,
-    y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
-    series: [{ color: OCHRE, points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
-    hlines: [{ y: 0 }],
-  });
-  const dc = rep.decouplings;
-  const dec = lineChart({
-    id: 'decouple',
-    width: 330,
-    height: 236,
-    x,
-    y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
-    hlines: [{ y: 5, color: LEAF }],
-    dots: dc.map((d) => ({ x: d.startMs, y: d.pct, color: d.pct < 5 ? LEAF : MADDER, act: 'detail', data: { id: d.id }, title: `${d.day}：${fixed(d.pct)}%，${fixed(d.minutes, 0)} 分钟` })),
-  });
-  const vol = lineChart({
-    id: 'volume',
-    width: 330,
-    height: 236,
-    x,
-    y: { min: 0, max: Math.max(10, ...rep.timeline.map((p) => p.volume.weeklyKm)) * 1.1, label: '近 8 周平均周跑量 km（只算路跑）' },
-    series: [{ color: TEAL, points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
-  });
-  return `<section class="endurance">
-  <h2>耐力</h2>
-  <p class="muted">漂移是模型里“每跑 1 小时，同配速心率升高多少”，越小说明长时间维持配速的能力越好（也受气温影响）。有氧解耦是 Friel 的 Pa:HR：匀速跑后半程的“配速/心率”比前半程差多少，低于 5%（绿线）一般认为有氧耐力撑得住这个时长。点圆点可以看那次跑步。</p>
-  <div class="trio">${drift}${dec}${vol}</div>
+  <table class="grid-table"><thead><tr><th>心率</th>${head}${two ? `<th>${esc(rs[1].name)}比${esc(rs[0].name)}<br><small>每公里</small></th>` : ''}</tr></thead><tbody>${body}
+  <tr class="sep"><th>漂移 bpm/时</th>${rs.map((r) => `<td class="num">${fixed(r.p.drift)}</td>`).join('')}${pad}</tr><tr><th>当前 VDOT</th>${rs.map((r) => `<td class="num">${fixed(r.p.vdot)}</td>`).join('')}${pad}</tr></tbody></table>
 </section>`;
 }
 
@@ -5668,75 +6089,32 @@ function speedAxis(vs) {
 /** 落脚点图画几秒。 */
 const STRIDE_SECONDS = 3;
 
-/** 步频与步幅。 */
+/** 步频与步幅：脚印图（全部数据）、随配速的变化（这一刻和对照）。随时间的变化在“其它指标”里。 */
 function formHtml(rep, res) {
   const f = rep.form;
   if (!f || !f.curve.length) return '<section class="form"><h2>步频与步幅</h2><p class="muted">步频数据不足（需要至少半小时带步频读数的平路跑动）。</p></section>';
-  const names = rep.periods.map((p) => `${p.fromDay.slice(2)}~${p.day.slice(2)}`);
-  const pts = [f.curve, ...f.periods.map((p) => p.curve)].flat();
+  const rs = roles(rep);
+  // f.periods 和 rep.periods 一一对应；页面上只看第一个（对照）和最后一个（游标）
+  const mine = rs.map((r) => ({ ...r, f: f.periods[rep.periods.indexOf(r.p)] })).filter((r) => r.f);
+  const pts = [f.curve, ...mine.map((r) => r.f.curve)].flat();
   const x = speedAxis(pts.map((p) => p.v));
   const series = (key) => [
     { label: '全部数据', color: INK, width: 2.4, points: f.curve.map((p) => [p.v, p[key]]) },
-    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.4, dots: 2.7, wash: false, points: p.curve.map((q) => [q.v, q[key]]) })),
+    ...mine.map((r) => ({ label: r.name, color: r.color, width: 1.5, dots: 2.7, wash: false, points: r.f.curve.map((q) => [q.v, q[key]]) })),
   ];
   const [smin, smax] = extent(pts.map((p) => p.spm), 0.1);
   const [lmin, lmax] = extent(pts.map((p) => p.stride), 0.08);
   const cadChart = lineChart({ id: 'cad', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: smin, max: smax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: series('spm') });
   const strideChart = lineChart({ id: 'stride', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: lmin, max: lmax, label: '步幅 米/步', format: (v) => v.toFixed(2) }, series: series('stride') });
-  const legend = [{ label: '全部数据', color: INK }, ...names.map((n, k) => ({ label: n, color: COLORS[k % COLORS.length] }))]
-    .map((it) => `<span>${swatch(it.color)}${esc(it.label)}</span>`)
-    .join('');
-
-  const runs = f.perRun;
-  const tx = { min: runs[0].startMs - 7 * DAY, max: runs[runs.length - 1].startMs + 7 * DAY };
-  tx.ticks = monthTicks(tx.min, tx.max, res.opts.tzOffsetMin);
+  const legend = [{ label: '全部数据', color: INK }, ...mine.map((r) => ({ label: `${r.name}（此前 ${res.opts.windowDays / 7} 周）`, color: r.color }))].map((it) => `<span>${swatch(it.color)}${esc(it.label)}</span>`).join('');
   const band = (b) => `${pace(b.lo)}~${pace(b.hi)}`;
-  const EASY = GLASS;
-  const FAST = MADDER;
-  const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
-  const bandDots = (key, color, name) =>
-    runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3.2, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
-  const trend = lineChart({
-    id: 'cadtrend',
-    width: 480,
-    height: 270,
-    x: tx,
-    y: { min: bmin, max: bmax, label: '每次跑步在固定配速档的步频 步/分', format: (v) => v.toFixed(0) },
-    series: [{ label: `慢跑档 ${band(f.bands.easy)}`, color: EASY, points: [] }, ...(f.bands.fast ? [{ label: `快跑档 ${band(f.bands.fast)}`, color: FAST, points: [] }] : [])],
-    dots: [...bandDots('easy', EASY, '慢跑档'), ...bandDots('fast', FAST, '快跑档')],
-    legend: true,
-  });
-  const lates = runs.filter((r) => r.late);
-  const ds = lates.map((r) => r.late.d);
-  const late = lates.length
-    ? lineChart({
-        id: 'cadlate',
-        width: 480,
-        height: 270,
-        x: tx,
-        y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，折算到同配速）' },
-        hlines: [{ y: 0 }, { y: -2, color: FAST }],
-        series: [{ label: '后 1/3 比前 1/3；红线以下算明显下降', color: LEAF, points: [] }],
-        dots: lates.map((r) => ({
-          x: r.startMs,
-          y: r.late.d,
-          color: r.late.d < -2 ? FAST : LEAF,
-          act: 'detail',
-          data: { id: r.id },
-          title: `${r.day}：${r.late.d >= 0 ? '+' : ''}${fixed(r.late.d)} 步/分，同时心率 ${r.late.dHr >= 0 ? '+' : ''}${fixed(r.late.dHr, 0)}；可用 ${fixed(r.late.minutes, 0)} 分钟`,
-        })),
-        legend: true,
-      })
-    : '';
 
   const cell = (c) => (Number.isFinite(c.spm) ? `${fixed(c.spm, 0)} <small>${fixed(c.minutes, 0)} 分钟</small>` : '—');
-  const rows = f.periods
-    .map((p, k) => `<tr><th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(names[k])}</th><td class="num">${cell(p.easy)}</td><td class="num">${cell(p.fast)}</td><td class="num">${fixed(p.minutes / 60)} 小时</td></tr>`)
-    .join('');
+  const rows = mine.map((r) => `<tr><th style="color:${inkOf(r.color)}">${esc(r.name)}</th><td class="num">${cell(r.f.easy)}</td><td class="num">${cell(r.f.fast)}</td><td class="num">${fixed(r.f.minutes / 60)} 小时</td></tr>`).join('');
   // 落脚点图：两个速度档各一排
   const strideRows = [];
-  if (Number.isFinite(f.overall.easy.spm)) strideRows.push({ key: 'e', name: `慢跑档 ${pace(f.bands.easy.center)}/km`, v: f.bands.easy.center, spm: f.overall.easy.spm, color: EASY });
-  if (f.bands.fast && Number.isFinite(f.overall.fast.spm)) strideRows.push({ key: 'f', name: `快跑档 ${pace(f.bands.fast.center)}/km`, v: f.bands.fast.center, spm: f.overall.fast.spm, color: FAST });
+  if (Number.isFinite(f.overall.easy.spm)) strideRows.push({ key: 'e', name: `慢跑档 ${pace(f.bands.easy.center)}/km`, v: f.bands.easy.center, spm: f.overall.easy.spm, color: GLASS });
+  if (f.bands.fast && Number.isFinite(f.overall.fast.spm)) strideRows.push({ key: 'f', name: `快跑档 ${pace(f.bands.fast.center)}/km`, v: f.bands.fast.center, spm: f.overall.fast.spm, color: MADDER });
   const strides = strideRows.length ? strideStrip(strideRows, { seconds: STRIDE_SECONDS }) : '';
   const sh = f.share;
   const facts = [
@@ -5748,13 +6126,49 @@ function formHtml(rep, res) {
   <h2>步频与步幅</h2>
   <p class="muted">TCX 里和跑姿有关的只有步频；步幅由“速度 ÷ 步频”算出。用了 ${f.runs} 次路跑里 ${fixed(f.hours)} 小时的平路跑动（坡度 3% 以内，10 秒一块）。触地时间、垂直振幅、左右平衡、落地方式这些，TCX 里没有，这里看不出来。步频因人而异，这里只看它怎么变，不评判高低。</p>
   <ul class="facts">${facts.filter(Boolean).map((s) => `<li>${s}</li>`).join('')}</ul>
-  ${strides ? strides + `<p class="muted">上图：从上往下看，用两个速度档各跑 ${STRIDE_SECONDS} 秒留下的脚印（左右脚分在两侧）。脚印的间距就是步幅（该档的中心速度 ÷ 该档步频的中位数），两排共用底下的米尺，脚印大小也按比例画。提速主要靠步子变大还是步子变快，数一数、量一量就看得出来。</p>` : ''}
+  ${strides ? strides + `<p class="muted">上图：从上往下看，用两个速度档各跑 ${STRIDE_SECONDS} 秒留下的脚印（左右脚分在两侧），用的是全部数据。脚印的间距就是步幅（该档的中心速度 ÷ 该档步频的中位数），两排共用底下的米尺，脚印大小也按比例画。提速主要靠步子变大还是步子变快，数一数、量一量就看得出来。</p>` : ''}
   <div class="legend-row">${legend}</div>
   <div class="duo">${cadChart}${strideChart}</div>
-  <table class="grid-table"><thead><tr><th>时期</th><th>慢跑档 ${esc(band(f.bands.easy))} 的步频</th><th>${f.bands.fast ? `快跑档 ${esc(band(f.bands.fast))} 的步频` : '快跑档（没有足够快的数据）'}</th><th>可用数据</th></tr></thead><tbody>${rows}
+  <table class="grid-table"><thead><tr><th>时刻</th><th>慢跑档 ${esc(band(f.bands.easy))} 的步频</th><th>${f.bands.fast ? `快跑档 ${esc(band(f.bands.fast))} 的步频` : '快跑档（没有足够快的数据）'}</th><th>可用数据</th></tr></thead><tbody>${rows}
   <tr class="sep"><th>全部数据</th><td class="num">${cell(f.overall.easy)}</td><td class="num">${cell(f.overall.fast)}</td><td class="num">${fixed(f.hours)} 小时</td></tr></tbody></table>
-  <div class="duo">${trend}${late}</div>
-  <p class="muted">同一配速下步频变了，可能是刻意调整、换鞋，也可能只是状态不同，数据分不出原因。后段步频下降通常和疲劳有关；点圆点可以看那次跑步。</p>
+</section>`;
+}
+
+/** 画的背面：凭据、设置与方法。默认合着。 */
+function backHtml(rep, state) {
+  const open = isOpen(state, 'back');
+  const head = fold('back', open, '画的背面：凭据、设置与方法');
+  if (!open) return `<div class="back">${head}<p class="muted">训练里的最佳段落（可以排除假成绩）、回测、全部活动、最大心率和时期长度的设置、方法和文献。</p></div>`;
+  return `<div class="back open">${head}
+${overviewHtml(rep, state)}
+${pbHtml(rep, state)}
+${backtestHtml(rep)}
+${activitiesHtml(rep, state)}
+<section class="about">${methodsHtml()}</section>
+</div>`;
+}
+
+function overviewHtml(rep, state) {
+  const o = rep.overview;
+  const res = state.res;
+  const kinds = Object.entries(o.byKind)
+    .map(([k, n]) => `${KIND_LABEL[k] || k} ${n}`)
+    .join('，');
+  return `<section class="overview">
+  <h2>数据与设置</h2>
+  <div class="cards">
+    <div class="card"><b>${o.byKind.road || 0}</b><span>次路跑（${esc(o.from)} ~ ${esc(o.to)}）</span></div>
+    <div class="card"><b>${o.hrMax}</b><span>最大心率${o.hrMaxEstimated ? '（从数据估计，可在下面改）' : ''}</span></div>
+    <div class="card"><b>${o.tau} 秒</b><span>心率响应时间常数 τ</span></div>
+    <div class="card"><b>${fixed(o.k, 2)}</b><span>心率推算 → 实测的标定系数（${o.calibrationPoints} 个时期）</span></div>
+  </div>
+  <form class="settings" data-form="settings" onsubmit="return false">
+    <label>最大心率 <input name="hrMax" type="number" min="140" max="230" placeholder="${res.hrMax}" value="${esc(state.settings.hrMax ?? '')}"></label>
+    <label>静息心率 <input name="hrRest" type="number" min="30" max="100" value="${esc(state.settings.hrRest)}"></label>
+    <label>时期长度 <select name="windowDays">${[28, 42, 56, 84].map((d) => `<option value="${d}"${+state.settings.windowDays === d ? ' selected' : ''}>${d / 7} 周</option>`).join('')}</select></label>
+    <button type="button" data-act="recompute">重新计算</button>
+  </form>
+  <p class="muted">共 ${o.total} 个活动：${esc(kinds)}${o.failed ? `，${o.failed} 个读不了` : ''}。只有路跑进入分析。清洗时修掉了 ${o.repaired.toLocaleString()} 个坏点（共 ${o.points.toLocaleString()} 个轨迹点）。${state.skipped && state.skipped.length ? `跳过了 ${state.skipped.length} 个非 TCX 文件。` : ''}“时期”是每一周往前数的这段时间，心率模型只用这段时间里的路跑（越近权重越大）。</p>
 </section>`;
 }
 
@@ -5806,13 +6220,11 @@ function activitiesHtml(rep, state) {
 <td>${esc(a.day)} ${esc(a.time)}</td><td>${esc(a.kindLabel)}${a.kindWhy ? ` <small>${esc(a.kindWhy)}</small>` : ''}</td><td class="num">${fixed(a.km, 2)}</td><td class="num">${duration(a.recS)}</td><td class="num">${pace(a.vRun)}</td><td class="num">${fixed(a.hrRun, 0)}</td><td class="num">${fixed(a.decoupling)}${Number.isFinite(a.decoupling) ? '%' : ''}</td><td class="num">${a.repairs}</td></tr>`;
     })
     .join('');
-  const detail = state.detailId ? detailHtml(state) : '';
   return `<section class="activities">
   <h2>活动</h2>
   <p><label><input type="radio" name="filter" data-act="filter" data-v="road"${filter === 'road' ? ' checked' : ''}> 只看路跑</label>
      <label><input type="radio" name="filter" data-act="filter" data-v="all"${filter === 'all' ? ' checked' : ''}> 全部（含越野、室内、走路）</label>
-     <span class="muted">点一行可以看心率模型在那次跑步上的拟合。</span></p>
-  ${detail}
+     <span class="muted">点一行可以看心率模型在那次跑步上的拟合（显示在长卷下面）。</span></p>
   <div class="scroll"><table class="acts"><thead><tr><th>开始</th><th>类型</th><th>km</th><th>用时</th><th>跑动配速</th><th>心率</th><th>解耦</th><th>修复点</th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>`;
 }
@@ -5914,10 +6326,553 @@ function methodsHtml() {
 </details>`;
 }
 
+exports.roles = roles;
 exports.render = render;
 exports.formHtml = formHtml;
 exports.detailHtml = detailHtml;
 exports.methodsHtml = methodsHtml;
+
+};
+// ---- ui/paint/strokes.js ----
+__defs["ui/paint/strokes.js"] = function (exports) {
+// 长卷的油画：把 scrollModel 的几何变成一笔一笔的颜料。
+// 画法学莫奈在阿让特伊、韦特伊那几年：
+//   · 分三遍画。先用大笔把每块地方的颜色铺满（铺底），再用中笔把颜色打碎——并排摆上几种相近又不同的颜色，
+//     站远了自己混成一片——最后用小笔在受光的地方点几下亮色。大笔压在下面，小笔浮在上面，画面才有厚度。
+//   · 笔触跟着东西的走向：天是横的，山顺着坡，远处的草横扫、近处的草竖挑，水是横的短线。
+//   · 山不画到底：山脚化在雾里。数据不足的那几周，整座山都在雾里；有数据的那一段两头各带一截山肩，斜着落进雾里
+//     （山肩上没有墨线——那里没有数据）。
+//   · 山分两截：林线以下是林子（秋天转金黄，冬天发灰），以上是裸露的山岩，受光的一面是暖的奶白和粉，背光的一面是蓝紫。
+//   · 河岸不沿着岸线排一排草。岸是有明有暗的：晒着的地方露出一线浅色的泥沙，背阴的地方是深色的；
+//     草只在挑出来的几处长成丛，有高有矮，每一丛朝光的一侧黄绿、背光的一侧蓝绿，在水里留一小片倒影；丛与丛之间是长长的空岸。
+//   · 花不画成圆球：像罂粟那样两三瓣颜料拢成一只浅杯，底下一根细茎。
+// 这个文件只出“笔触清单”（纯函数，按种子可复现，可在 Node 里测）；真正落到 canvas 上在 brush.js。
+//
+// 一笔 = [x, y, 方向（弧度）, 长, 宽, r, g, b]。
+// 一层 = { name, clip（要裁在里面的多边形，没有就不裁）, strokes }。山和河裁在准确的轮廓里，所以颜料的边正好在墨线底下。
+
+const { rng, clamp } = __req("ui/art/kit.js");
+
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const pal = (list) => list.map(hex);
+const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** 画布的底色：暖的浅赭，笔触之间会露出来一点。 */
+const GROUND = '#eadfc6';
+
+const SKY = { zenithCold: hex('#93b0d6'), zenithWarm: hex('#6fa6e4'), lowCold: hex('#dcdfec'), lowWarm: hex('#f4e6c8'), cloud: hex('#fbf4e2'), cloudShade: hex('#c9cfe6'), accents: pal(['#f6eedb', '#c7c9ea', '#b9dbe6']), glow: hex('#f8dcc0') };
+const HAZE = hex('#e6e2ee');
+const ROCK = { lit: hex('#f3dfcc'), mid: hex('#bdb0d8'), shade: hex('#7d86c6'), accents: pal(['#dcc4dc', '#a3b5de', '#ecd2c2']) };
+const WOOD = { gold: hex('#efc84e'), goldShade: hex('#d6a040'), bare: hex('#978fa6') };
+const BANK = { sand: hex('#e6d39a'), earth: hex('#8a7a56'), dark: hex('#33655a'), lit: pal(['#c9d65e', '#a9c754', '#dcd97a']), mid: pal(['#6da24a', '#5a9a5c', '#7fae4e']), shade: pal(['#2f6f5c', '#356a86', '#2a5c58']), tip: hex('#7a5630'), dry: hex('#c4ad62'), shadow: hex('#2c5f6e') };
+const FRONT = { top: hex('#2f8a84'), mid: hex('#62aa8c'), lit: hex('#bcd27a'), shade: hex('#3a6c9c'), accents: pal(['#4f9f6c', '#6f7fc0', '#8ec7a0', '#d6d98a']) };
+const FIELD = { far: hex('#d2dea6'), mid: hex('#a8cb68'), near: hex('#78ae44'), sun: hex('#ecdf8e'), cool: hex('#4f9d74'), accents: pal(['#f1e6a0', '#5fa860', '#c9b4e2', '#9fd07a']) };
+const RIVER = { far: hex('#9cc4ec'), near: hex('#5b92da'), deep: hex('#356f8e'), refl: pal(['#f6ecd4', '#eecfd0', '#cfdcf4']) };
+const MIST = pal(['#efeae0', '#e6e3ef', '#f4efe4', '#e2e8ee']);
+const COOL = hex('#3558d2');
+const MID = hex('#a652c6');
+const HOT = hex('#e8391a');
+
+/** 花的颜色：心率从低到高，矢车菊蓝 → 紫 → 罂粟红。 */
+function flowerColor(heat) {
+  const t = clamp(heat, 0, 1);
+  return t < 0.5 ? lerp(COOL, MID, t * 2) : lerp(MID, HOT, t * 2 - 1);
+}
+
+/** 平滑的二维噪声（0…1），云气、田里的明暗、颜色成片地变都靠它。 */
+function noise2(seed) {
+  const h = (i, j) => {
+    let n = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 1442695041)) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const s = (t) => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    const u = s(x - i);
+    const v = s(y - j);
+    return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+  };
+}
+
+/** 把几段折线插到每一列像素上：返回 { y(x), slope(x) }，折线没盖到的列是 NaN。 */
+function columns(lines, left, right) {
+  const n = Math.round(right - left) + 1;
+  const ys = new Float32Array(n).fill(NaN);
+  const sl = new Float32Array(n).fill(0);
+  for (const line of lines) {
+    for (let k = 0; k + 1 < line.length; k++) {
+      const [x0, y0] = line[k];
+      const [x1, y1] = line[k + 1];
+      if (!(x1 > x0)) continue;
+      const s = (y1 - y0) / (x1 - x0);
+      for (let i = Math.max(0, Math.ceil(x0 - left)); i <= Math.min(n - 1, Math.floor(x1 - left)); i++) {
+        ys[i] = y0 + s * (left + i - x0);
+        sl[i] = s;
+      }
+    }
+  }
+  const at = (arr) => (x) => arr[clamp(Math.round(x - left), 0, n - 1)];
+  return { y: at(ys), slope: at(sl) };
+}
+
+/**
+ * 三遍：铺底、打碎、提亮。cell 是撒点的格子，len/wid 是笔的长宽范围，cover 是这一遍盖多少，
+ * jitter 是每笔颜色的随机深浅。各处再乘上自己的尺寸系数（草比天碎，水更扁）。
+ */
+const PASSES = [
+  { cell: [26, 13], len: [34, 56], wid: [13, 19], cover: 1, jitter: 3 },
+  { cell: [12, 7], len: [16, 30], wid: [6, 10], cover: 0.78, jitter: 7 },
+  { cell: [10, 6.5], len: [7, 14], wid: [2.6, 4.6], cover: 0.2, jitter: 9 },
+];
+
+/**
+ * 整幅画的笔触。m 是 scrollModel 的结果。返回 { ground, frame, layers, bristleSeed }，层按从后到前的顺序。
+ */
+function paintPlan(m, seed = 7) {
+  const R = rng(seed);
+  const { left, right, top, bottom, fieldTop } = m;
+  const cx = (x) => clamp(x, left, right);
+  const bk = columns([m.bank], left, right);
+  const cloud = noise2(seed + 11);
+  const tone = noise2(seed + 29);
+  const patch = noise2(seed + 47);
+  const base = fieldTop + 8;
+  const jit = (c, a) => {
+    const d = (R() - 0.5) * 2 * a;
+    return [clamp(c[0] + d, 0, 255), clamp(c[1] + d, 0, 255), clamp(c[2] + d * 0.9, 0, 255)];
+  };
+  const lift = (c, a) => [c[0] + a, c[1] + a, c[2] + a * 0.85];
+
+  /**
+   * 给一块地方画三遍。box = [x0, x1, y0, y1]；at(x, y, pass) 返回 { c, ang, spread?, k? } 或 null（不在这块里）。
+   * k 是这一处笔的尺寸系数，flat 把笔压扁拉长（水）。一遍之内的笔按随机次序落，免得看出一行一行的格子。
+   */
+  const fill = (box, at, { size = 1, flat = 1, passes = PASSES } = {}) => {
+    const out = [];
+    passes.forEach((P, pi) => {
+      const sx = P.cell[0] * size * flat;
+      const sy = (P.cell[1] * size) / Math.sqrt(flat);
+      const list = [];
+      for (let y = box[2]; y <= box[3] + sy; y += sy) {
+        for (let x = box[0]; x <= box[1] + sx; x += sx) {
+          if (R() > P.cover) continue;
+          const px = x + (R() - 0.5) * sx * 1.5;
+          const py = y + (R() - 0.5) * sy * 1.5;
+          const s = at(px, py, pi);
+          if (!s) continue;
+          // 铺底那一遍不缩小：底色要铺满，不露画布；后两遍才按各处的系数变碎
+          const k = size * (pi === 0 ? Math.max(1, s.k ?? 1) : (s.k ?? 1));
+          const len = (P.len[0] + R() * (P.len[1] - P.len[0])) * k * flat;
+          const wid = ((P.wid[0] + R() * (P.wid[1] - P.wid[0])) * k) / flat;
+          const c = jit(s.c, P.jitter);
+          list.push([px, py, s.ang + (R() - 0.5) * (s.spread ?? 0.5), len, wid, Math.round(c[0]), Math.round(c[1]), Math.round(c[2])]);
+        }
+      }
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(R() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      out.push(...list);
+    });
+    return out;
+  };
+
+  // ── 天：上冷下暖，夏天整体更暖更亮；大片的云气是奶白的，背光的云底带一点灰紫 ──
+  const skyS = fill([left - 10, right + 10, top - 8, base + 4], (x, y, pass) => {
+    const w = m.warmth(cx(x));
+    const t = clamp((y - top) / (base - top), 0, 1) ** 0.8;
+    let c = lerp(lerp(SKY.zenithCold, SKY.zenithWarm, w), lerp(SKY.lowCold, SKY.lowWarm, w), t);
+    // 地平线上方一抹暖色（夏天更明显）
+    c = lerp(c, SKY.glow, smooth(0.62, 1, t) * 0.3 * (0.4 + 0.6 * w));
+    const n = cloud(x / 170, y / 52) * 0.72 + cloud(x / 60 + 9, y / 22 + 4) * 0.28;
+    const cl = smooth(0.5, 0.72, n) * (1 - t * 0.35);
+    if (cl > 0) c = lerp(c, lerp(SKY.cloud, SKY.cloudShade, smooth(0.45, 0.9, cloud(x / 170, (y - 9) / 52)) * 0.5), cl * 0.9);
+    if (pass === 1) {
+      // 打碎：成片地偏向几种邻近的颜色，而不是每一笔随机换色
+      const p = patch(x / 46, y / 18);
+      if (p > 0.6) c = lerp(c, SKY.accents[Math.floor(patch(x / 120 + 3, y / 50) * SKY.accents.length) % SKY.accents.length], (p - 0.6) * 1.2);
+    } else if (pass === 2) {
+      // 提亮：只在云上点奶白
+      if (cl < 0.45) return null;
+      c = lift(lerp(c, SKY.cloud, 0.7), 6);
+    }
+    return { c, ang: (tone(x / 200, y / 80) - 0.5) * 0.5, spread: 0.55 + cl * 0.5 };
+  });
+
+  const add = (list, x, y, ang, len, wid, c) => list.push([x, y, ang, len, wid, Math.round(c[0]), Math.round(c[1]), Math.round(c[2])]);
+
+  // ── 山：一段折线一座，山顶的轮廓是当前能力。两头各接一截山肩，斜着落下去，不是一刀切的悬崖 ──
+  const shoulder = (line) => {
+    const [x0, y0] = line[0];
+    const [x1, y1] = line[line.length - 1];
+    const l0 = clamp((base - y0) * 0.6, 14, 52);
+    const l1 = clamp((base - y1) * 0.6, 14, 52);
+    return [[x0 - l0, base + 8], [x0 - l0 * 0.42, y0 + (base - y0) * 0.46], ...line, [x1 + l1 * 0.42, y1 + (base - y1) * 0.46], [x1 + l1, base + 8]];
+  };
+  const shapes = m.skyline.map(shoulder);
+  const top0 = columns(shapes, left - 60, right + 60);
+  const wood = columns(m.front, left, right);
+  const mountain = (shape) => {
+    const xa = shape[0][0];
+    const xb = shape[shape.length - 1][0];
+    const ix = (x) => clamp(x, xa, xb);
+    let ymin = Infinity;
+    for (const [, y] of shape) ymin = Math.min(ymin, y);
+    const strokes = fill([xa - 6, xb + 6, ymin - 4, base + 6], (x, y, pass) => {
+      const ry = top0.y(ix(x));
+      if (!(y >= ry - 2)) return null;
+      // 林线：没有数据的山肩上，林子离山顶的距离照着最近的那一头
+      const wy = wood.y(clamp(x, shape[2][0], shape[shape.length - 3][0]));
+      const ridgeAtEnd = top0.y(clamp(x, shape[2][0], shape[shape.length - 3][0]));
+      const line = Number.isFinite(wy) ? ry + Math.max(0, wy - ridgeAtEnd) : ry + 16;
+      // 林子的上沿是毛的（几个像素），准确的林线由墨线给
+      const forest = y > line + (patch(x / 13, 3.3) - 0.5) * 6;
+      const d = clamp((y - ry) / Math.max(30, base - ry), 0, 1);
+      const s = top0.slope(ix(x));
+      // 山岩一块面一块面地受光：大的明暗跟着坡向（往右升的受光），小的明暗是岩面自己的起伏
+      const facet = tone(x / 36, y / 24);
+      const lit = clamp(-s * 1.8, -1, 1) * 0.6 + (0.5 - facet) * 1.5 + (forest ? 0 : smooth(26, 0, y - ry) * 0.35);
+      let c;
+      if (forest) {
+        const leaf = m.leaf(cx(x));
+        c = lerp(FRONT.top, FRONT.mid, smooth(0, 0.7, d));
+        c = lit > 0 ? lerp(c, FRONT.lit, clamp(lit, 0, 1) * 0.75) : lerp(c, FRONT.shade, clamp(-lit, 0, 1) * 0.7);
+        // 秋色不是整片一起黄的：一棵一棵地转，先是零星几处，到十一月才连成一片
+        const turn = smooth(0.15, 0.6, leaf.gold * 1.5 - patch(x / 22 + 3, y / 16 + 8) * 0.9 + 0.2);
+        c = lerp(c, lit > 0 ? WOOD.gold : WOOD.goldShade, turn * 0.85);
+        c = lerp(c, WOOD.bare, leaf.bare * 0.5);
+        if (pass === 1) {
+          const p = patch(x / 30, y / 18);
+          if (p > 0.62) c = lerp(c, FRONT.accents[Math.floor(patch(x / 90 + 5, y / 60) * FRONT.accents.length) % FRONT.accents.length], (p - 0.62) * 1.5 * (1 - leaf.gold));
+        } else if (pass === 2) {
+          if (lit < 0.2) return null;
+          c = lift(lerp(c, leaf.gold > 0.5 ? WOOD.gold : FRONT.lit, 0.55), 10);
+        }
+      } else {
+        c = lit > 0 ? lerp(ROCK.mid, ROCK.lit, clamp(lit, 0, 1) * 0.9) : lerp(ROCK.mid, ROCK.shade, clamp(-lit, 0, 1) * 0.85);
+        if (pass === 1) {
+          const p = patch(x / 30, y / 18);
+          if (p > 0.62) c = lerp(c, ROCK.accents[Math.floor(patch(x / 90 + 5, y / 60) * ROCK.accents.length) % ROCK.accents.length], (p - 0.62) * 1.5);
+        } else if (pass === 2) {
+          if (lit < 0.3) return null;
+          c = lift(lerp(c, ROCK.lit, 0.6), 8);
+        }
+      }
+      // 山脚化进雾里
+      c = lerp(c, HAZE, smooth(0.62, 1, d) * 0.9);
+      // 远山上的笔都顺着岩面斜着拖；林子的笔短一些、碎一些。不往上挑——一挑就成了近处的一排树
+      return forest ? { c, ang: Math.atan(s) * 0.4 + 0.95 + (facet - 0.5) * 1.1, spread: 0.6, k: 0.58 } : { c, ang: Math.atan(s) * 0.6 + 0.75 + (facet - 0.5) * 0.8, spread: 0.45, k: 0.85 };
+    });
+    return { name: 'hill', clip: shape, strokes };
+  };
+  const hillLayers = shapes.map(mountain);
+
+  // ── 雾：数据不足的那几周，山在雾里。雾在两座山之间最浓，挨着山肩的地方薄，所以山肩还隐约看得见；
+  //    有数据的那一段，只在两头有几缕伸进去。横着的长笔，颜色很浅 ──
+  const fogTop = top + (base - top) * 0.34;
+  const edges = m.skyline.flatMap((line) => [line[0][0], line[line.length - 1][0]]);
+  const fogS = fill(
+    [left - 10, right + 10, fogTop - 10, base + 2],
+    (x, y, pass) => {
+      if (pass === 2) return null;
+      const inGap = m.fog.some(([a, b]) => x >= a && x <= b);
+      const nearEdge = edges.reduce((best, e) => Math.min(best, Math.abs(x - e)), Infinity);
+      const depth = smooth(fogTop - 6, fogTop + 46, y + (tone(x / 70, 3) - 0.5) * 30);
+      const amount = inGap ? depth * (0.3 + 0.7 * smooth(4, 46, nearEdge)) : smooth(8 + 22 * tone(x / 400 + 5, y / 9), 0, nearEdge) * depth * 0.6;
+      if (R() > amount) return null;
+      return { c: MIST[Math.floor(patch(x / 80, y / 26) * MIST.length) % MIST.length], ang: 0, spread: 0.2, k: 1.05 };
+    },
+    { flat: 1.35 },
+  );
+
+  // ── 田野：远处淡而平，近处浓而碎；有成片的日光（麦黄）和成片的阴凉（蓝绿） ──
+  const fieldS = fill(
+    [left - 8, right + 8, fieldTop - 4, bottom + 4],
+    (x, y, pass) => {
+      const by = bk.y(cx(x));
+      if (Number.isFinite(by) && y > by + 4) return null;
+      // 和山脚接的地方不齐：草往上蹿一点
+      if (y < fieldTop + 6 && R() < 0.5) return null;
+      const d = clamp((y - fieldTop) / (bottom - fieldTop), 0, 1);
+      let c = d < 0.45 ? lerp(FIELD.far, FIELD.mid, d / 0.45) : lerp(FIELD.mid, FIELD.near, (d - 0.45) / 0.55);
+      const n = tone(x / 130, y / 30) * 0.7 + tone(x / 40 + 7, y / 14) * 0.3;
+      c = n > 0.5 ? lerp(c, FIELD.sun, smooth(0.5, 0.8, n) * 0.6) : lerp(c, FIELD.cool, smooth(0.5, 0.2, n) * 0.5);
+      // 挨着河的那一带是湿地：草深一些、凉一些
+      const wet = Number.isFinite(by) ? smooth(20, 2, by - y) : 0;
+      c = lerp(c, FIELD.cool, wet * 0.55);
+      if (pass === 1) {
+        const p = patch(x / 26, y / 12);
+        if (p > 0.64) c = lerp(c, FIELD.accents[Math.floor(patch(x / 70 + 2, y / 30) * FIELD.accents.length) % FIELD.accents.length], (p - 0.64) * 1.8);
+      } else if (pass === 2) {
+        c = lift(lerp(c, n > 0.5 ? FIELD.accents[0] : FIELD.accents[3], 0.55), 8);
+      }
+      // 远处横扫，近处竖挑
+      const up = Math.max(smooth(0.15, 0.75, d), wet);
+      return { c, ang: -(Math.PI / 2) * up * (0.75 + 0.25 * tone(x / 50, y / 50)), spread: 0.5 + up * 0.5, k: 0.5 + 0.5 * d };
+    },
+    { size: 0.8 },
+  );
+
+  // ── 河：横着的短笔，蓝里夹着天的倒影；贴着远岸是一道深色 ──
+  const riverS = fill(
+    [left - 10, right + 10, bottom - m.riverH - 6, bottom + 4],
+    (x, y, pass) => {
+      const by = bk.y(cx(x));
+      if (!Number.isFinite(by) || y < by - 2) return null;
+      const d = clamp((y - by) / Math.max(12, bottom - by), 0, 1);
+      let c = lerp(RIVER.far, RIVER.near, d);
+      if (y - by < 5) c = lerp(c, RIVER.deep, 0.75);
+      else if (pass === 1) {
+        const p = patch(x / 40, y / 7);
+        if (p > 0.6) c = lerp(c, RIVER.refl[Math.floor(patch(x / 100 + 1, y / 16) * RIVER.refl.length) % RIVER.refl.length], (p - 0.6) * (1.2 + m.warmth(cx(x))));
+      } else if (pass === 2) {
+        if (y - by < 7) return null;
+        c = lift(lerp(c, RIVER.refl[0], 0.7), 6);
+      }
+      return { c, ang: 0, spread: 0.12 };
+    },
+    { size: 0.62, flat: 1.9 },
+  );
+  const riverClip = m.bank.length ? [...m.bank.map(([x, y]) => [x, y]), [right + 2, bottom + 2], [left - 2, bottom + 2]] : null;
+
+  // ── 河岸。光从左上来；sunAt(x) 是岸上这一处晒不晒得着（和田里成片的明暗是同一张图，所以岸和田的光是连着的） ──
+  const bankS = [];
+  const clumps = [];
+  if (m.bank.length) {
+    const sunAt = (x) => tone(x / 130, (bk.y(cx(x)) - 6) / 30) * 0.7 + tone(x / 40 + 7, (bk.y(cx(x)) - 6) / 14) * 0.3;
+    // 岸沿：晒着的地方露出一线泥沙，背阴的地方压一道深色；都是断断续续的短横笔
+    for (let x = left + 2; x < right; x += 7 + R() * 9) {
+      const by = bk.y(x);
+      const sun = sunAt(x);
+      if (sun > 0.54 && R() < 0.75) add(bankS, x, by - 1.6, Math.atan(bk.slope(x)) + (R() - 0.5) * 0.15, 9 + R() * 9, 2.2 + R() * 1.2, jit(lerp(BANK.earth, BANK.sand, smooth(0.54, 0.75, sun)), 6));
+      else if (sun < 0.44 && R() < 0.6) add(bankS, x, by - 1.2, Math.atan(bk.slope(x)) + (R() - 0.5) * 0.15, 8 + R() * 8, 2.4 + R() * 1.4, jit(BANK.dark, 5));
+    }
+    // 草的边：岸上的草垂到水面上，把岸线那一刀遮掉。成段地有、成段地没有；颜色跟着田里那一处的明暗走
+    for (let x = left + 1; x < right; x += 1.6 + R() * 2.2) {
+      const dense = tone(x / 60, 21.5) * 0.65 + tone(x / 17, 4.2) * 0.35;
+      if (dense < 0.42 || R() > (dense - 0.42) * 3.4) continue;
+      const by = bk.y(x);
+      const sun = sunAt(x);
+      const h = 5 + R() * 6 + dense * 4;
+      const lean = (R() - 0.5) * 0.9 + 0.12;
+      const c = sun > 0.5 ? lerp(FIELD.near, FIELD.sun, smooth(0.5, 0.8, sun) * 0.6) : lerp(FIELD.near, FIELD.cool, smooth(0.5, 0.2, sun) * 0.7);
+      // 笔的中心在岸线上方一点：三分之一探到水面上
+      add(bankS, x + Math.sin(lean) * h * 0.18, by - Math.cos(lean) * h * 0.18, -Math.PI / 2 + lean, h, 1.8 + R() * 1.4, jit(c, 8));
+    }
+    // 草丛：三两成群——一丛高的带一两丛矮的，群与群之间是长长的空岸
+    for (let x = left + 24 + R() * 70; x < right - 24; ) {
+      const big = 20 + R() * 16;
+      clumps.push({ x, size: big });
+      const pick = R();
+      if (pick > 0.25) clumps.push({ x: x - (big * 0.42 + 5 + R() * 7), size: big * (0.3 + R() * 0.25) });
+      if (pick > 0.6) clumps.push({ x: x + (big * 0.45 + 6 + R() * 10), size: big * (0.38 + R() * 0.3) });
+      x += big + 46 + R() * R() * 280;
+    }
+    clumps.sort((p, q) => p.x - q.x);
+    for (const cl of clumps) {
+      if (!(cl.x > left + 3 && cl.x < right - 3)) continue;
+      const sun = sunAt(cl.x);
+      const lit = smooth(0.36, 0.6, sun); // 这一丛晒不晒得着
+      const w = cl.size * 0.5 + 4;
+      const by0 = bk.y(cl.x);
+      const wind = (tone(cl.x / 300, 7.7) - 0.5) * 0.5; // 一阵风里，挨着的几丛往一边倒
+      const dark = lerp(BANK.shade[0], BANK.shade[2], R());
+      // 底：丛里照不到光的那一团，压在岸线上，略微探到水面
+      for (let i = 0; i < 2 + Math.round(cl.size / 12); i++) add(bankS, cl.x + (R() - 0.35) * w * 0.7, by0 - cl.size * (0.1 + R() * 0.18), (R() - 0.5) * 0.5, w * (0.7 + R() * 0.4), cl.size * 0.2 + 2, jit(dark, 5));
+      // 身：一把宽叶往上扇开。背光的先画，朝光的压在上面
+      const body = [];
+      const blades = Math.round(5 + cl.size * 0.5);
+      for (let i = 0; i < blades; i++) {
+        const u = (i / (blades - 1)) * 2 - 1 + (R() - 0.5) * 0.3; // −1 左（朝光）… 1 右（背光）
+        const bx = clamp(cl.x + u * w * 0.5, left, right);
+        const by = bk.y(bx);
+        const h = cl.size * (1 - 0.55 * u * u) * (0.62 + R() * 0.46);
+        const lean = u * 0.5 + wind + (R() - 0.5) * 0.2;
+        const g = clamp(u * 0.5 + 0.5 + (R() - 0.5) * 0.4, 0, 1);
+        let c = g < 0.45 ? lerp(BANK.lit[Math.floor(R() * 3)], BANK.mid[Math.floor(R() * 3)], g / 0.45) : lerp(BANK.mid[Math.floor(R() * 3)], BANK.shade[Math.floor(R() * 3)], (g - 0.45) / 0.55);
+        c = lerp(c, dark, (1 - lit) * 0.5); // 背阴处整丛暗一档
+        body.push([u, [bx + Math.sin(lean) * h * 0.5, by - Math.cos(lean) * h * 0.5, -Math.PI / 2 + lean, h, 2.3 + R() * 1.8 + cl.size * 0.04, ...jit(c, 7).map(Math.round)]]);
+      }
+      body.sort((p, q) => q[0] - p[0]);
+      for (const [, st] of body) bankS.push(st);
+      // 亮顶：晒着的丛，朝光一侧靠上的地方点几笔暖的黄绿
+      if (lit > 0.3) for (let j = 0; j < 2 + Math.round(cl.size / 9); j++) add(bankS, cl.x - w * 0.22 + (R() - 0.5) * w * 0.5, by0 - cl.size * (0.42 + R() * 0.36), -Math.PI / 2 - 0.3 + (R() - 0.5) * 0.5, 5 + R() * 4, 2.2 + R() * 1.2, jit(lift(lerp(BANK.lit[Math.floor(R() * 3)], FIELD.sun, 0.45), 6), 6));
+      // 高的丛里挑出几根长叶，有的顶着蒲棒
+      if (cl.size > 18) {
+        for (let j = 0; j < 2 + Math.floor(R() * 3); j++) {
+          const u = R() * 1.4 - 0.7;
+          const bx = clamp(cl.x + u * w * 0.35, left, right);
+          const h = cl.size * (1.12 + R() * 0.36);
+          const lean = u * 0.34 + wind + (R() - 0.5) * 0.1;
+          add(bankS, bx + Math.sin(lean) * h * 0.5, bk.y(bx) - Math.cos(lean) * h * 0.5, -Math.PI / 2 + lean, h, 1.3 + R() * 0.5, jit(R() < 0.25 ? BANK.dry : BANK.mid[Math.floor(R() * 3)], 7));
+          if (R() < 0.4) add(bankS, bx + Math.sin(lean) * (h - 2.5), bk.y(bx) - Math.cos(lean) * (h - 2.5), -Math.PI / 2 + lean, 5.5, 2.6, jit(BANK.tip, 5));
+        }
+      }
+      // 倒影：整丛在水里的一片暗影，偏在右下（光从左上来）；几笔断续的竖笔
+      for (let j = 0; j < 2 + Math.round(cl.size / 7); j++) {
+        const rx = clamp(cl.x + (R() - 0.3) * w * 0.8 + cl.size * 0.1, left, right);
+        add(riverS, rx, bk.y(rx) + 3 + R() * cl.size * 0.3, Math.PI / 2 - 0.15 + (R() - 0.5) * 0.3, cl.size * (0.2 + R() * 0.2), 2.4 + R() * 1.8, jit(lerp(dark, RIVER.deep, 0.5), 6));
+      }
+    }
+  }
+
+  // ── 花：每次路跑一朵。像田里的罂粟：左右两瓣往外张，前面一瓣横着托住，拢成一只浅杯；底下一根细茎。
+  //    不画成圆球，也不点高光——那样像一颗颗眼珠。整朵花宽约 2r，花心在数据给的位置上 ──
+  const flowerS = [];
+  for (const f of m.flowers.slice().sort((a, b) => a.y - b.y)) {
+    const c = flowerColor(f.heat);
+    const r = f.r;
+    const sway = (R() - 0.5) * 0.5;
+    // 茎：从花心往下，略弯
+    add(flowerS, f.x + sway * r * 0.9, f.y + r * 1.25, Math.PI / 2 - sway * 0.8, r * 1.9, 1.5, jit(lerp(FIELD.cool, [40, 90, 60], 0.45), 6));
+    const tilt = (R() - 0.5) * 0.3;
+    // 左瓣朝光，亮一点；右瓣本色；前瓣在下面，暗一点
+    add(flowerS, f.x - r * 0.42, f.y - r * 0.16, -Math.PI / 2 - 0.55 + tilt + (R() - 0.5) * 0.2, r * 1.25, r * 0.86, jit(lerp(c, [255, 238, 214], 0.18), 6));
+    add(flowerS, f.x + r * 0.42, f.y - r * 0.16, -Math.PI / 2 + 0.55 + tilt + (R() - 0.5) * 0.2, r * 1.25, r * 0.86, jit(c, 6));
+    add(flowerS, f.x + (R() - 0.5) * r * 0.1, f.y + r * 0.24, tilt + (R() - 0.5) * 0.2, r * 1.5, r * 0.78, jit(lerp(c, [70, 26, 70], 0.2), 6));
+  }
+
+  return {
+    ground: GROUND,
+    frame: m.F,
+    layers: [
+      { name: 'sky', clip: null, strokes: skyS },
+      ...hillLayers,
+      { name: 'fog', clip: null, strokes: fogS },
+      { name: 'field', clip: null, strokes: fieldS },
+      { name: 'river', clip: riverClip, strokes: riverS },
+      { name: 'bank', clip: null, strokes: bankS },
+      { name: 'flowers', clip: null, strokes: flowerS },
+    ],
+    // 落笔时每根笔毛的随机数从这里起，和上面排笔触用的是两条独立的序列
+    bristleSeed: seed * 31 + 5,
+    // 河岸上草丛的位置和大小（给测试看：间隔要不匀，大小要有别）
+    clumps,
+  };
+}
+
+exports.GROUND = GROUND;
+exports.flowerColor = flowerColor;
+exports.columns = columns;
+exports.PASSES = PASSES;
+exports.paintPlan = paintPlan;
+
+};
+// ---- ui/paint/brush.js ----
+__defs["ui/paint/brush.js"] = function (exports) {
+// 把笔触清单（strokes.js）落到 canvas 上。只用最基本的 2D 绘图调用，所以测试里给一个记账的假 ctx 也能跑。
+//
+// 一笔颜料有三样东西：
+//   · 笔身：一道厚而实的色带，略弯，盖得住下面的颜色；
+//   · 笔毛留下的丝：几根细线，颜色比笔身深一点或浅一点，起止参差——所以笔触里有纹理，两头是毛的；
+//   · 厚度：颜料是鼓起来的，朝光（左上）的一侧亮一线，背光的一侧暗一线。
+
+const { rng } = __req("ui/art/kit.js");
+
+/** 光从左上来。 */
+const LX = -0.64;
+const LY = -0.77;
+
+const css = (r, g, b) => `rgb(${r < 0 ? 0 : r > 255 ? 255 : r | 0},${g < 0 ? 0 : g > 255 ? 255 : g | 0},${b < 0 ? 0 : b > 255 ? 255 : b | 0})`;
+
+/** 画一笔。s = [x, y, 方向, 长, 宽, r, g, b]。 */
+function stroke(ctx, s, R) {
+  const [x, y, a, len, wid, r, g, b] = s;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const nx = -sa;
+  const ny = ca;
+  // 笔身的中线：从 p0 到 p1，中间往一侧弯一点。长度要扣掉两头的圆帽
+  const half = Math.max(0, (len - wid) / 2);
+  const bend = (R() - 0.5) * len * 0.26;
+  const curve = (o, s0, s1) => {
+    ctx.beginPath();
+    ctx.moveTo(x + ca * s0 + nx * o, y + sa * s0 + ny * o);
+    ctx.quadraticCurveTo(x + nx * (o + bend), y + ny * (o + bend), x + ca * s1 + nx * o, y + sa * s1 + ny * o);
+    ctx.stroke();
+  };
+  // 厚度：先在背光一侧垫一道暗的，再画笔身，最后在朝光一侧压一道亮的
+  const off = Math.min(1.6, wid * 0.14);
+  ctx.globalAlpha = 0.34;
+  ctx.lineWidth = wid;
+  ctx.strokeStyle = css(r * 0.74, g * 0.74, b * 0.8);
+  ctx.beginPath();
+  ctx.moveTo(x - ca * half - LX * off, y - sa * half - LY * off);
+  ctx.quadraticCurveTo(x + nx * bend - LX * off, y + ny * bend - LY * off, x + ca * half - LX * off, y + sa * half - LY * off);
+  ctx.stroke();
+  ctx.globalAlpha = 0.93;
+  ctx.strokeStyle = css(r, g, b);
+  curve(0, -half, half);
+  // 笔毛的丝
+  const n = Math.max(2, Math.round(wid / 2.4));
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n - 0.5 + (R() - 0.5) * 0.12;
+    const k = (R() - 0.5) * 30 + (nx * LX + ny * LY) * u * 26;
+    ctx.strokeStyle = css(r + k, g + k, b + k * 0.9);
+    ctx.globalAlpha = 0.3 + R() * 0.32;
+    ctx.lineWidth = Math.max(0.7, wid * (0.1 + R() * 0.12));
+    // 长笔的丝会拖出笔身一点（两头是毛的）；又短又圆的一团（花）不拖，免得长出一圈绒毛
+    const round = len < wid * 1.6;
+    const reach = round ? half + wid * 0.2 : len / 2 + wid * 0.1;
+    const w = round ? 0.7 : 0.86;
+    curve(u * wid * w, -reach * (0.6 + R() * (round ? 0.3 : 0.5)), reach * (0.6 + R() * (round ? 0.3 : 0.5)));
+  }
+  // 朝光一侧的亮边：只在笔够宽时才看得出来
+  if (wid > 3) {
+    ctx.globalAlpha = 0.3;
+    ctx.lineWidth = Math.max(0.8, wid * 0.16);
+    ctx.strokeStyle = css(r + 46, g + 44, b + 36);
+    ctx.beginPath();
+    const o = wid * 0.3;
+    ctx.moveTo(x - ca * half * 0.8 + LX * o, y - sa * half * 0.8 + LY * o);
+    ctx.quadraticCurveTo(x + nx * bend + LX * o, y + ny * bend + LY * o, x + ca * half * 0.8 + LX * o, y + sa * half * 0.8 + LY * o);
+    ctx.stroke();
+  }
+}
+
+function trace(ctx, polygon) {
+  ctx.beginPath();
+  polygon.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+}
+
+/**
+ * 画整幅。plan 来自 paintPlan；scale 是画布像素和画面单位的比（屏幕的像素比）。
+ * 颜料只落在画框里；山和河各自裁在准确的轮廓里。画布的纹理由样式表在上面压一层纸纹，这里不管。
+ */
+function paint(ctx, plan, scale = 1) {
+  const F = plan.frame;
+  const R = rng(plan.bristleSeed);
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.lineCap = 'round';
+  trace(ctx, [[F.x, F.y], [F.x + F.w, F.y], [F.x + F.w, F.y + F.h], [F.x, F.y + F.h]]);
+  ctx.clip();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = plan.ground;
+  ctx.fillRect(F.x, F.y, F.w, F.h);
+  for (const layer of plan.layers) {
+    if (!layer.strokes.length) continue;
+    ctx.save();
+    if (layer.clip) {
+      trace(ctx, layer.clip);
+      ctx.clip();
+    }
+    for (const s of layer.strokes) stroke(ctx, s, R);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+exports.stroke = stroke;
+exports.paint = paint;
 
 };
 // ---- ui/main.js ----
@@ -5926,9 +6881,12 @@ __defs["ui/main.js"] = function (exports) {
 
 const { loadInputs } = __req("core/files.js");
 const { analyze } = __req("core/analysis.js");
-const { buildReport } = __req("core/report.js");
+const { buildReport, latestPoint } = __req("core/report.js");
 const { render } = __req("ui/view.js");
 const { frontispiece } = __req("ui/ornaments.js");
+const { scrollModel } = __req("ui/paint/scroll.js");
+const { paintPlan } = __req("ui/paint/strokes.js");
+const { paint } = __req("ui/paint/brush.js");
 
 const later = (fn) => new Promise((resolve, reject) => setTimeout(() => Promise.resolve().then(fn).then(resolve, reject), 0));
 
@@ -5945,7 +6903,13 @@ function createApp({ window, document }) {
     res: null,
     report: null,
     settings: { hrMax: '', hrRest: 55, windowDays: 42, excludeEfforts: [] },
-    selected: null,
+    // 游标停在时间线的哪一周、和哪一周对照。null 都表示“现在”（最近一个能给出预测的周）
+    cursor: null,
+    ref: null,
+    // 哪些折叠着的部分是打开的
+    open: { strips: false, back: false },
+    scroll: null,
+    scrollKey: 0,
     detailId: null,
     filter: 'road',
   };
@@ -5955,6 +6919,8 @@ function createApp({ window, document }) {
     // 卷首图有几十万个字符，而且永远是同一张：页面上已经有一张的话就把那个节点留下来，
     // 新 HTML 里先放一个空壳再换回去。这样每次点击不必重新解析它，上面的动画也不会从头开始。
     const kept = root.querySelector('svg.vista');
+    // 长卷的油画也一样：数据没变就把画好的那张 canvas 留下，不重画
+    const painted = root.querySelector('canvas.scroll-paint');
     const art = frontispiece();
     if (kept && html.includes(art)) {
       root.innerHTML = html.replace(art, '<svg class="vista"></svg>');
@@ -5963,7 +6929,23 @@ function createApp({ window, document }) {
     } else {
       root.innerHTML = html;
     }
+    const canvas = root.querySelector('canvas.scroll-paint');
+    if (canvas && state.scroll) {
+      if (painted && painted.dataset && painted.dataset.key === canvas.dataset.key && canvas.parentNode) canvas.parentNode.replaceChild(painted, canvas);
+      else paintScroll(canvas);
+    }
   };
+
+  /** 在一张空 canvas 上把长卷画出来。画布的像素数按屏幕的像素比放大（最多 2 倍），线才不糊。 */
+  function paintScroll(canvas) {
+    const ctx = canvas.getContext && canvas.getContext('2d');
+    if (!ctx) return;
+    const m = state.scroll;
+    const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    canvas.width = Math.round(m.W * scale);
+    canvas.height = Math.round(m.H * scale);
+    paint(ctx, paintPlan(m), scale);
+  }
 
   function analysisOptions() {
     const s = state.settings;
@@ -5979,7 +6961,10 @@ function createApp({ window, document }) {
   function rebuild() {
     // 去重后的活动，加上读不了的那些（让用户知道有文件没读进来）
     const shown = state.acts.concat(state.all.filter((a) => !a.ok));
-    state.report = buildReport(shown, state.res, { selected: state.selected });
+    const li = latestPoint(state.res.timeline);
+    const cur = state.cursor ?? li;
+    const ref = state.ref ?? li;
+    state.report = buildReport(shown, state.res, li < 0 ? {} : { selected: ref === cur ? [cur] : [ref, cur], at: cur });
   }
 
   async function runAnalysis() {
@@ -5993,7 +6978,11 @@ function createApp({ window, document }) {
     }
     await later(() => {
       state.res = analyze(state.acts, analysisOptions());
-      state.selected = null;
+      state.scroll = scrollModel(state.res);
+      state.scrollKey++;
+      // 重新算过以后时间线变了，游标和对照都回到现在
+      state.cursor = null;
+      state.ref = null;
       rebuild();
     });
     state.phase = 'ready';
@@ -6041,6 +7030,17 @@ function createApp({ window, document }) {
     }
   }
 
+  const usable = (i) => {
+    const p = state.res && state.res.timeline[i];
+    return !!(p && p.ok && Number.isFinite(p.vdot));
+  };
+  function moveCursor(i) {
+    if (!usable(i)) return;
+    state.cursor = i === latestPoint(state.res.timeline) ? null : i;
+    rebuild();
+    draw();
+  }
+
   const actions = {
     pick: () => root.querySelector('#file-input')?.click(),
     'pick-dir': () => root.querySelector('#dir-input')?.click(),
@@ -6048,20 +7048,28 @@ function createApp({ window, document }) {
       readSettings();
       return runAnalysis();
     },
-    period: (data) => {
-      const i = Number(data.i);
-      const cur = state.selected || state.report.selected.slice();
-      const at = cur.indexOf(i);
-      if (at >= 0) cur.splice(at, 1);
-      else cur.push(i);
-      cur.sort((a, b) => a - b);
-      state.selected = cur.length ? cur : null;
+    // 游标挪到时间线上的第 i 周（只能停在给得出预测的周）；挪到“现在”就记成 null
+    cursor: (data) => moveCursor(Number(data.i)),
+    step: (data) => {
+      const tl = state.res.timeline;
+      const d = Number(data.d) < 0 ? -1 : 1;
+      for (let i = state.report.cursorIndex + d; i >= 0 && i < tl.length; i += d) if (usable(i)) return moveCursor(i);
+    },
+    now: () => moveCursor(latestPoint(state.res.timeline)),
+    // 把游标所在的这一周定为对照，之后挪游标就是和它比
+    pin: () => {
+      const li = latestPoint(state.res.timeline);
+      state.ref = state.report.cursorIndex === li ? null : state.report.cursorIndex;
       rebuild();
       draw();
     },
-    'reset-periods': () => {
-      state.selected = null;
+    unpin: () => {
+      state.ref = null;
       rebuild();
+      draw();
+    },
+    toggle: (data) => {
+      state.open[data.k] = !state.open[data.k];
       draw();
     },
     exclude: (data) => {

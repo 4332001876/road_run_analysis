@@ -184,12 +184,13 @@ function formWithDays(res, sel) {
 }
 
 /**
- * 页面主体要的全部数据。selected 为要对比的时间线下标（不传就用默认）。
+ * 页面主体要的全部数据。selected 为要并排看的时间线下标（不传就用默认），at 是游标所在的下标（不传就是最近一个能给出预测的）。
  */
-export function buildReport(acts, res, { selected } = {}) {
+export function buildReport(acts, res, { selected, at } = {}) {
   const tl = res.timeline;
   const sel = selected && selected.length ? selected : defaultPeriods(tl);
   const li = latestPoint(tl);
+  const ci = Number.isInteger(at) && tl[at] && tl[at].ok && Number.isFinite(tl[at].vdot) ? at : li;
   const latest = li >= 0 ? tl[li] : null;
   const periods = sel.map((i) => {
     const p = tl[i];
@@ -218,7 +219,8 @@ export function buildReport(acts, res, { selected } = {}) {
     periods,
     selected: sel,
     timeline: tl,
-    ability: abilityCurve(res, latest),
+    cursorIndex: ci,
+    ability: abilityCurve(res, ci >= 0 ? tl[ci] : null),
     pbs: personalBests(res),
     backtest: backtest(res),
     activities: activityRows(acts, res.opts.tzOffsetMin),

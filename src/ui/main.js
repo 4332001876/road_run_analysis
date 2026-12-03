@@ -2,9 +2,12 @@
 
 import { loadInputs } from '../core/files.js';
 import { analyze } from '../core/analysis.js';
-import { buildReport } from '../core/report.js';
+import { buildReport, latestPoint } from '../core/report.js';
 import { render } from './view.js';
 import { frontispiece } from './ornaments.js';
+import { scrollModel } from './paint/scroll.js';
+import { paintPlan } from './paint/strokes.js';
+import { paint } from './paint/brush.js';
 
 const later = (fn) => new Promise((resolve, reject) => setTimeout(() => Promise.resolve().then(fn).then(resolve, reject), 0));
 
@@ -21,7 +24,13 @@ export function createApp({ window, document }) {
     res: null,
     report: null,
     settings: { hrMax: '', hrRest: 55, windowDays: 42, excludeEfforts: [] },
-    selected: null,
+    // 游标停在时间线的哪一周、和哪一周对照。null 都表示“现在”（最近一个能给出预测的周）
+    cursor: null,
+    ref: null,
+    // 哪些折叠着的部分是打开的
+    open: { strips: false, back: false },
+    scroll: null,
+    scrollKey: 0,
     detailId: null,
     filter: 'road',
   };
@@ -31,6 +40,8 @@ export function createApp({ window, document }) {
     // 卷首图有几十万个字符，而且永远是同一张：页面上已经有一张的话就把那个节点留下来，
     // 新 HTML 里先放一个空壳再换回去。这样每次点击不必重新解析它，上面的动画也不会从头开始。
     const kept = root.querySelector('svg.vista');
+    // 长卷的油画也一样：数据没变就把画好的那张 canvas 留下，不重画
+    const painted = root.querySelector('canvas.scroll-paint');
     const art = frontispiece();
     if (kept && html.includes(art)) {
       root.innerHTML = html.replace(art, '<svg class="vista"></svg>');
@@ -39,7 +50,23 @@ export function createApp({ window, document }) {
     } else {
       root.innerHTML = html;
     }
+    const canvas = root.querySelector('canvas.scroll-paint');
+    if (canvas && state.scroll) {
+      if (painted && painted.dataset && painted.dataset.key === canvas.dataset.key && canvas.parentNode) canvas.parentNode.replaceChild(painted, canvas);
+      else paintScroll(canvas);
+    }
   };
+
+  /** 在一张空 canvas 上把长卷画出来。画布的像素数按屏幕的像素比放大（最多 2 倍），线才不糊。 */
+  function paintScroll(canvas) {
+    const ctx = canvas.getContext && canvas.getContext('2d');
+    if (!ctx) return;
+    const m = state.scroll;
+    const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    canvas.width = Math.round(m.W * scale);
+    canvas.height = Math.round(m.H * scale);
+    paint(ctx, paintPlan(m), scale);
+  }
 
   function analysisOptions() {
     const s = state.settings;
@@ -55,7 +82,10 @@ export function createApp({ window, document }) {
   function rebuild() {
     // 去重后的活动，加上读不了的那些（让用户知道有文件没读进来）
     const shown = state.acts.concat(state.all.filter((a) => !a.ok));
-    state.report = buildReport(shown, state.res, { selected: state.selected });
+    const li = latestPoint(state.res.timeline);
+    const cur = state.cursor ?? li;
+    const ref = state.ref ?? li;
+    state.report = buildReport(shown, state.res, li < 0 ? {} : { selected: ref === cur ? [cur] : [ref, cur], at: cur });
   }
 
   async function runAnalysis() {
@@ -69,7 +99,11 @@ export function createApp({ window, document }) {
     }
     await later(() => {
       state.res = analyze(state.acts, analysisOptions());
-      state.selected = null;
+      state.scroll = scrollModel(state.res);
+      state.scrollKey++;
+      // 重新算过以后时间线变了，游标和对照都回到现在
+      state.cursor = null;
+      state.ref = null;
       rebuild();
     });
     state.phase = 'ready';
@@ -117,6 +151,17 @@ export function createApp({ window, document }) {
     }
   }
 
+  const usable = (i) => {
+    const p = state.res && state.res.timeline[i];
+    return !!(p && p.ok && Number.isFinite(p.vdot));
+  };
+  function moveCursor(i) {
+    if (!usable(i)) return;
+    state.cursor = i === latestPoint(state.res.timeline) ? null : i;
+    rebuild();
+    draw();
+  }
+
   const actions = {
     pick: () => root.querySelector('#file-input')?.click(),
     'pick-dir': () => root.querySelector('#dir-input')?.click(),
@@ -124,20 +169,28 @@ export function createApp({ window, document }) {
       readSettings();
       return runAnalysis();
     },
-    period: (data) => {
-      const i = Number(data.i);
-      const cur = state.selected || state.report.selected.slice();
-      const at = cur.indexOf(i);
-      if (at >= 0) cur.splice(at, 1);
-      else cur.push(i);
-      cur.sort((a, b) => a - b);
-      state.selected = cur.length ? cur : null;
+    // 游标挪到时间线上的第 i 周（只能停在给得出预测的周）；挪到“现在”就记成 null
+    cursor: (data) => moveCursor(Number(data.i)),
+    step: (data) => {
+      const tl = state.res.timeline;
+      const d = Number(data.d) < 0 ? -1 : 1;
+      for (let i = state.report.cursorIndex + d; i >= 0 && i < tl.length; i += d) if (usable(i)) return moveCursor(i);
+    },
+    now: () => moveCursor(latestPoint(state.res.timeline)),
+    // 把游标所在的这一周定为对照，之后挪游标就是和它比
+    pin: () => {
+      const li = latestPoint(state.res.timeline);
+      state.ref = state.report.cursorIndex === li ? null : state.report.cursorIndex;
       rebuild();
       draw();
     },
-    'reset-periods': () => {
-      state.selected = null;
+    unpin: () => {
+      state.ref = null;
       rebuild();
+      draw();
+    },
+    toggle: (data) => {
+      state.open[data.k] = !state.open[data.k];
       draw();
     },
     exclude: (data) => {
