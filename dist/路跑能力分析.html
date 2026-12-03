@@ -263,27 +263,58 @@ tr.clickable:hover { background: rgba(47, 93, 80, 0.05); }
 tr.active { background: rgba(47, 93, 80, 0.1); }
 
 /* ── 图表 ───────────────────────────────────────────────────────── */
+/* 数据是页面上颜色最浓的东西：线底下垫一道洇开的淡彩色带，点是一滴颜料、边上积一道深色。
+   装饰画的颜色不动，靠数据自己的颜色把它们压住。 */
 
 svg.chart { display: block; margin: 6px 0 10px; overflow: visible; }
 svg.chart text { font-family: var(--serif); }
-.chart-wrap { margin: 16px 0; }
-.chart-wrap .legend {
-  display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 12.5px; color: var(--ink-soft); letter-spacing: 0.03em;
+.chart-wrap { position: relative; margin: 18px 0; }
+.chart-wrap .legend, .legend-row {
+  display: flex; flex-wrap: wrap; gap: 3px 20px; font-size: 12.5px; color: var(--ink-soft); letter-spacing: 0.03em;
   padding-bottom: 5px; margin-bottom: 3px;
 }
-.chart-wrap .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-row { margin-top: 18px; }
+.chart-wrap .legend span, .legend-row span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-wrap .caption { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
 svg.chart .grid line { stroke: var(--rule-faint); }
 svg.chart .grid .baseline { stroke: var(--rule); }
-svg.chart .axis text { fill: var(--ink-faint); font-size: 11px; letter-spacing: 0.03em; }
-svg.chart .unit { fill: var(--ink-soft); font-size: 11px; letter-spacing: 0.06em; }
-svg.chart .band { opacity: 0.14; }
+svg.chart .axis text { fill: var(--ink-soft); font-size: 11.5px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+svg.chart .axis .unit, svg.chart .unit { fill: var(--ink-soft); font-size: 11.5px; letter-spacing: 0.06em; }
+svg.chart .ref { stroke-width: 1; }
+/* 淡彩：线底下的色带、预测区间的色块 */
+svg.chart .wash polyline { fill: none; stroke-opacity: 0.4; stroke-linecap: round; stroke-linejoin: round; }
+svg.chart .band { fill-opacity: 0.27; stroke-opacity: 0.5; stroke-width: 1; stroke-linejoin: round; }
 svg.chart polyline { stroke-linecap: round; stroke-linejoin: round; }
-/* 点的外面留一圈纸色：挨在一起的点各自分明，不糊成一条黑带 */
-svg.chart .dot { stroke: var(--paper); stroke-width: 1.1; }
+/* 点：外面留一圈纸色，挨在一起的点各自分明，不糊成一条带 */
+svg.chart .halo { fill: var(--paper); }
+svg.chart .dot { stroke-width: 0.9; }
 svg.chart .dot.clickable { cursor: pointer; }
-svg.chart .dot.soft { opacity: 0.72; }
-svg.chart .dot.clickable:hover { stroke: var(--ink); stroke-width: 1.5; }
+svg.chart .dot.soft { opacity: 0.86; }
+svg.chart .dot.clickable:hover { stroke: var(--ink); stroke-width: 1.7; }
+svg.chart .ring { fill: none; stroke-width: 1; }
+/* 写在线末端的名字，和牵回去的细线 */
+svg.chart .tags line { stroke-width: 0.8; stroke-opacity: 0.55; }
+svg.chart .endlabel { font-size: 12px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+svg.chart .key rect { fill: var(--paper); fill-opacity: 0.82; }
+svg.chart .key .kw { stroke-width: 6; stroke-opacity: 0.32; stroke-linecap: round; }
+/* 能力曲线：区间的竖线、写在预测点上面的成绩 */
+svg.chart .whisker path { fill: none; stroke-width: 1.1; }
+svg.chart .value {
+  font-size: 12.5px; fill: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: 0.01em;
+  paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round;
+}
+svg.chart .value.loose { fill: var(--ink-faint); }
+/* 落脚点图：脚印是盖上去的颜料，底线上的短竖线是准确的落脚位置 */
+svg.strides .rowname { font-size: 13px; font-weight: 600; letter-spacing: 0.05em; }
+svg.strides .rowfacts { font-size: 12px; fill: var(--ink-soft); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+svg.strides .ground { stroke: var(--ink-soft); stroke-width: 1; }
+svg.strides .flag { stroke-width: 1.2; stroke-dasharray: 4 3; }
+svg.strides .flagtext, svg.strides .dimtext { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+svg.strides .foot { stroke-width: 1.6; }
+svg.strides .dim { fill: none; stroke-width: 0.9; }
+svg.strides .print { stroke-width: 1.4; stroke-linejoin: round; }
 
+.trio .chart-wrap, .duo .chart-wrap { margin: 6px 0; }
 .trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 24px; }
 .duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 10px 28px; }
 .facts { margin: 8px 0; padding-left: 6px; list-style: none; }
@@ -361,6 +392,9 @@ details p, details li { color: var(--ink-soft); }
   .grid-table small { display: none; }
   .plate { width: 58px; height: 60px; margin-top: -34px; }
   .frontis figcaption { letter-spacing: 0.18em; }
+  /* 宽图在窄屏上不硬缩（字会小到看不清），保持可读的大小，横向滑动着看 */
+  .chart-wrap.wide { overflow-x: auto; }
+  .chart-wrap.wide > svg.chart { min-width: 660px; }
 }
 
 /* ── 打印：去掉衬纸、影子和粘性栏 ───────────────────────────────── */
@@ -2374,6 +2408,19 @@ function formReport(roads, periods = []) {
   };
 }
 
+/**
+ * 以速度 v（m/s）、步频 spm（步/分）跑 seconds 秒，脚落在哪里。给“落脚点”图用。
+ * 返回 { step（每步多少米）, dt（两步隔多少秒）, footfalls（各次落脚离起点多少米，第一步在 0）, distance（一共跑出多少米）, steps（迈了几步，可以不是整数） }。
+ */
+function stridePlan(v, spm, seconds = 3) {
+  if (!(v > 0) || !(spm > 0) || !(seconds > 0)) return null;
+  const step = (v * 60) / spm;
+  const dt = 60 / spm;
+  const footfalls = [];
+  for (let i = 0; i * dt < seconds - 1e-9; i++) footfalls.push(i * step);
+  return { step, dt, footfalls, distance: v * seconds, steps: seconds / dt };
+}
+
 /** 时期的起止毫秒（给 formReport 用）：endMs 往前 windowDays 天。 */
 function periodRange(endMs, windowDays) {
   return { fromMs: endMs - windowDays * DAY, endMs };
@@ -2389,6 +2436,7 @@ exports.paceBands = paceBands;
 exports.bandCadence = bandCadence;
 exports.lateChange = lateChange;
 exports.formReport = formReport;
+exports.stridePlan = stridePlan;
 exports.periodRange = periodRange;
 
 };
@@ -2468,6 +2516,29 @@ function personalBests(res) {
     if (list.length) out.push({ m, best: list[0], top: list.slice(0, 3) });
   }
   return out;
+}
+
+/**
+ * “能力曲线”图要的数据：截至 point 这个时期的各距离预测，和训练里实际跑出过的最快段落放在一起。
+ *   preds   [{ key, m, label, time, lo, hi, method, caveat }]  按距离从短到长
+ *   efforts [{ m, best, recent }]  每个距离历史最快的一段，和近 effortDays 天里最快的一段（没有就是 null；
+ *           两者是同一段时 recent === best）。只算 point 之前的，排除掉的段落不算。
+ * point 没有预测时返回 null。
+ */
+function abilityCurve(res, point) {
+  if (!point || !point.predictions) return null;
+  const preds = DISTANCES.filter((d) => point.predictions[d.key]).map((d) => ({ ...d, ...point.predictions[d.key] }));
+  if (!preds.length) return null;
+  const excluded = new Set(res.opts.excludeEfforts || []);
+  const from = point.endMs - res.opts.effortDays * DAY;
+  const fastest = (list) => list.reduce((b, e) => (!b || e.timeS < b.timeS ? e : b), null);
+  const efforts = [];
+  for (const m of EFFORT_DISTANCES) {
+    const list = res.efforts.filter((e) => e.m === m && e.startMs <= point.endMs && !excluded.has(`${e.id}|${e.m}`));
+    if (!list.length) continue;
+    efforts.push({ m, best: fastest(list), recent: fastest(list.filter((e) => e.startMs > from)) });
+  }
+  return { preds, efforts, weeks: Math.round(res.opts.effortDays / 7) };
 }
 
 /** 活动列表的行，按开始时间排序（读不了的放最后）。 */
@@ -2591,6 +2662,7 @@ function buildReport(acts, res, { selected } = {}) {
     periods,
     selected: sel,
     timeline: tl,
+    ability: abilityCurve(res, latest),
     pbs: personalBests(res),
     backtest: backtest(res),
     activities: activityRows(acts, res.opts.tzOffsetMin),
@@ -2606,6 +2678,7 @@ exports.hrPaceCurve = hrPaceCurve;
 exports.defaultPeriods = defaultPeriods;
 exports.latestPoint = latestPoint;
 exports.personalBests = personalBests;
+exports.abilityCurve = abilityCurve;
 exports.activityRows = activityRows;
 exports.overview = overview;
 exports.runDetail = runDetail;
@@ -2615,21 +2688,91 @@ exports.buildReport = buildReport;
 // ---- ui/charts.js ----
 __defs["ui/charts.js"] = function (exports) {
 // 手写的 SVG 折线图。输出字符串，页面用 innerHTML 放进去；不依赖任何图表库，也能在 Node 里测。
+//
+// 画法学的是 Playfair 那批手工上色的铜版统计图：每条数据线是一道细而实的线（读数靠它，位置不动），
+// 底下垫一道同色的淡彩色带（认颜色靠它，边缘是洇开的）。色带有一点抖和颗粒，线没有。
 
-// 手工上色的矿物/植物颜料：松绿、赭红、普鲁士蓝、藤黄、紫罗兰、墨褐、橄榄。
-// 色相和明度都拉开，缩小或并列时也分得清。
-const COLORS = ['#2f5d50', '#b0522c', '#3a6ea5', '#c08a1e', '#6b4f8f', '#3b3833', '#8a9a4b'];
-const INK = '#332f28';
-const LEAF = '#2f5d50';
-const MADDER = '#b0522c';
-const GLASS = '#3a6ea5';
-const OCHRE = '#c08a1e';
-const VIOLET = '#6b4f8f';
-const SAGE = '#8a9a4b';
-const FAINT = '#b3a894';
+// 数据用的颜料：石绿、朱砂、群青、藤黄、苯胺紫、墨、玫瑰茜红；另有一个孔雀石青单独给跑量用。
+// 比装饰画用的颜色更浓，色相和明度都拉开，缩小或并列时也分得清。
+const COLORS = ['#0e7d5a', '#d23c1c', '#2350ba', '#dc9800', '#8b3aa8', '#2b2823', '#dd5f8c'];
+const INK = '#2b2823';
+const LEAF = '#0e7d5a';
+const MADDER = '#d23c1c';
+const GLASS = '#2350ba';
+const OCHRE = '#dc9800';
+const VIOLET = '#8b3aa8';
+const TEAL = '#0d93a4';
+const FAINT = '#a79b85';
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+const hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+/** 同一种颜料调深一档（往墨色里靠 t）：色块边上积的那道深色、写在纸上的字都用它。 */
+function shade(color, t = 0.35) {
+  const c = rgbOf(color);
+  const k = rgbOf(INK);
+  return '#' + [0, 1, 2].map((i) => hex2(c[i] * (1 - t) + k[i] * t)).join('');
+}
+
+const PAPER = '#fbf8f1';
+const luminance = (h) => {
+  const [r, g, b] = rgbOf(h).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** 两个颜色的对比度（WCAG 的算法，1 到 21）。 */
+function contrast(a, b = PAPER) {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+/** 把颜料一点点调深，直到在纸上的对比度够 min。本来就够的原样返回。 */
+function deepen(color, min) {
+  for (let t = 0; t <= 0.9; t += 0.05) if (contrast(shade(color, t)) >= min) return shade(color, t);
+  return INK;
+}
+const memo = new Map();
+const once = (key, make) => {
+  if (!memo.has(key)) memo.set(key, make());
+  return memo.get(key);
+};
+/** 线用的颜色：在纸上的对比度至少 3（图形够看清的下限）。藤黄这种浅颜料要调深一点才能当线，色带仍用原色。 */
+const lineOf = (color) => once('l' + color, () => deepen(color, 3));
+/** 标注用的字色：对比度至少 4.6（小字够读的下限）。 */
+const inkOf = (color) => once('t' + color, () => deepen(color, 4.6));
+
+/** 估一段文字的宽度（图里的单位）：中日韩文字按一个字号宽，其余按 0.55 个。排标注、让位用。 */
+function textW(s, size = 11.5) {
+  let w = 0;
+  for (const ch of String(s)) w += ch.codePointAt(0) > 0x2e7f ? size : size * 0.55;
+  return w;
+}
+
+/**
+ * 把一组想放在 want 处的标注上下错开，相邻至少隔 gap，整体不出 [lo, hi]，挪动尽量少。
+ * 返回和 want 一一对应的新位置。做法是保序回归：挤在一起的标注合成一组，围着它们的平均位置排开。
+ */
+function spread(want, gap, lo = -Infinity, hi = Infinity) {
+  const idx = want.map((_, i) => i).sort((a, b) => want[a] - want[b]);
+  const blocks = [];
+  idx.forEach((id, k) => {
+    blocks.push({ sum: want[id] - k * gap, n: 1 });
+    while (blocks.length > 1 && blocks[blocks.length - 2].sum / blocks[blocks.length - 2].n > blocks[blocks.length - 1].sum / blocks[blocks.length - 1].n) {
+      const b = blocks.pop();
+      blocks[blocks.length - 1].sum += b.sum;
+      blocks[blocks.length - 1].n += b.n;
+    }
+  });
+  const pos = [];
+  for (const b of blocks) for (let j = 0; j < b.n; j++) pos.push(b.sum / b.n + pos.length * gap);
+  for (let k = pos.length - 1; k >= 0; k--) pos[k] = Math.min(pos[k], k === pos.length - 1 ? hi : pos[k + 1] - gap);
+  for (let k = 0; k < pos.length; k++) pos[k] = Math.max(pos[k], k === 0 ? lo : pos[k - 1] + gap);
+  const out = new Array(want.length);
+  idx.forEach((id, k) => (out[id] = pos[k]));
+  return out;
 }
 
 /** “好看”的刻度：大约 count 个，步长取 1/2/5×10^k。 */
@@ -2667,19 +2810,60 @@ function monthTicks(minMs, maxMs, tzOffsetMin = 480) {
 const r1 = (x) => Math.round(x * 10) / 10;
 
 /**
+ * 淡彩用的滤镜：只加在色带和色块上（数据线本身不过滤镜，位置一丝不动）。三件事：
+ *   · 边缘按一张缓慢起伏的噪声抖一两个像素——颜料洇开的边；
+ *   · 浓淡跟着同一张噪声缓慢起伏——一笔里颜料有厚有薄；
+ *   · 再撒一层细颗粒——颜料沉在纸纹里。
+ * 浓淡只落在有颜料的地方，纸不受影响（整张图上压一层柔光的做法会把纸也弄花）。
+ */
+function pigmentFilter(id, W, H) {
+  return (
+    `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}" color-interpolation-filters="sRGB">` +
+    '<feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="3" result="n"/>' +
+    '<feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G" result="d"/>' +
+    '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0.28" result="na"/>' +
+    '<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="8" result="g"/>' +
+    '<feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.5 1.52" result="ga"/>' +
+    '<feComposite in="ga" in2="na" operator="in" result="m"/>' +
+    '<feComposite in="d" in2="m" operator="in"/>' +
+    '</filter>'
+  );
+}
+
+/** 图例里的一小段线样。 */
+function swatch(color, dash) {
+  return `<svg width="22" height="10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="${color}" stroke-width="5" stroke-opacity=".3" stroke-linecap="round"/><line x1="1" x2="21" y1="5" y2="5" stroke="${lineOf(color)}" stroke-width="1.8"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`;
+}
+
+/** 一个数据点：外面一圈纸色（挨在一起的点各自分明），里面是颜料，边上积一道深色。 */
+function dotMark(cx, cy, r, color, { cls = '', act = '', data = {}, title = '', hollow = false } = {}) {
+  const attrs = Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+  return (
+    `<circle class="halo" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r + 1.3)}"/>` +
+    `<circle class="dot${act ? ' clickable' : ''}${cls ? ' ' + cls : ''}" cx="${r1(cx)}" cy="${r1(cy)}" r="${r}" fill="${hollow ? 'none' : color}" stroke="${hollow ? color : shade(color, 0.42)}"${hollow ? ' stroke-width="1.5"' : ''}${act ? ` data-act="${act}"` : ''}${attrs}>${title ? `<title>${esc(title)}</title>` : ''}</circle>`
+  );
+}
+
+/**
  * 折线图。
  *   width, height, margin
  *   x: { min, max, ticks: [{ v, label }] | number[], format }
  *   y: { min, max, ticks, format, invert（大值在下，给配速用）, label }
- *   series: [{ points: [[x, y]], color, width, dash, label, dots, band: [[x, lo, hi]], gapX（相邻点 x 差超过它就断开）, step }]
+ *   series: [{ points: [[x, y]], color, width, dash, label, dots, band: [[x, lo, hi]], gapX（相邻点 x 差超过它就断开）, step,
+ *              wash: false（不垫色带，给只当参照的线） }]
  *   vlines: [{ x, color, label }]   hlines: [{ y, color, label, dash }]
  *   dots: [{ x, y, r, color, title, act, data: {} }]  可点击的点（带 data-act）
- *   legend: true
+ *   endLabels: true   把名字直接写在每条线的末端（右边留白里），不用图例来回对
+ *   key: 'se'|'sw'|'ne'|'nw'  线的末端挤在一处时改用图框里的小图例，放在指定的一角
+ *   legend: true      图例（放在图上方）
+ *   caption           图下的一行说明
  */
 function lineChart(o) {
-  const W = o.width ?? 720;
-  const H = o.height ?? 260;
-  const M = { top: 14, right: 16, bottom: 28, left: 48, ...(o.margin || {}) };
+  const W = o.width ?? 960;
+  const H = o.height ?? 320;
+  const M = { top: 22, right: 16, bottom: 28, left: 46, ...(o.margin || {}) };
+  const named = (o.series || []).map((s, si) => ({ ...s, color: s.color || COLORS[si % COLORS.length] }));
+  if (o.endLabels) M.right = Math.max(M.right, 20 + Math.max(0, ...named.filter((s) => s.label).map((s) => textW(s.label, 12))));
   const iw = W - M.left - M.right;
   const ih = H - M.top - M.bottom;
   const xs = (x) => M.left + ((x - o.x.min) / (o.x.max - o.x.min || 1)) * iw;
@@ -2689,33 +2873,49 @@ function lineChart(o) {
   const fy = o.y.format || ((v) => String(v));
   const xt = (Array.isArray(o.x.ticks) ? o.x.ticks : niceTicks(o.x.min, o.x.max, o.x.ticks || 6)).map((t) => (typeof t === 'object' ? t : { v: t, label: fx(t) }));
   const yt = (Array.isArray(o.y.ticks) ? o.y.ticks : niceTicks(o.y.min, o.y.max, o.y.ticks || 5)).map((t) => (typeof t === 'object' ? t : { v: t, label: fy(t) }));
+  const id = o.id || '';
   const parts = [`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`];
-  parts.push(`<defs><clipPath id="clip${o.id || ''}"><rect x="${M.left}" y="${M.top}" width="${iw}" height="${ih}"/></clipPath></defs>`);
+  parts.push(`<defs><clipPath id="clip${id}"><rect x="${M.left}" y="${M.top}" width="${iw}" height="${ih}"/></clipPath>${pigmentFilter('pg' + id, W, H)}</defs>`);
   parts.push('<g class="grid">');
   // 只留横向的极淡细线，纵向不画：像手工描的坐标纸，不要表格感
   for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<line x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(t.v))}" y2="${r1(ys(t.v))}"/>`);
   parts.push(`<line class="baseline" x1="${M.left}" x2="${M.left + iw}" y1="${M.top + ih}" y2="${M.top + ih}"/>`);
   parts.push('</g><g class="axis">');
   for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<text x="${M.left - 8}" y="${r1(ys(t.v) + 4)}" text-anchor="end">${esc(t.label)}</text>`);
-  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<text x="${r1(xs(t.v))}" y="${H - 10}" text-anchor="middle">${esc(t.label)}</text>`);
-  if (o.y.label) parts.push(`<text x="${M.left}" y="${M.top - 6}" text-anchor="start" class="unit">${esc(o.y.label)}</text>`);
+  // 横轴的刻度字挤在一起时隔一个跳一个，宁可少标也不叠（刻度可能是从右往左给的，先按位置排好）
+  let free = -Infinity;
+  for (const t of xt.filter((t) => t.v >= o.x.min && t.v <= o.x.max).sort((a, b) => a.v - b.v)) {
+    const half = textW(t.label) / 2 + 3;
+    const cx = xs(t.v);
+    if (cx - half < free) continue;
+    free = cx + half;
+    parts.push(`<text x="${r1(cx)}" y="${H - 9}" text-anchor="middle">${esc(t.label)}</text>`);
+  }
+  if (o.y.label) parts.push(`<text x="${M.left}" y="${M.top - 9}" text-anchor="start" class="unit">${esc(o.y.label)}</text>`);
+  // 横轴量的名字（两三个字）放在左下角的空格里：纵轴刻度的下面、横轴刻度的左边
+  if (o.x.label) parts.push(`<text x="${M.left - 8}" y="${H - 9}" text-anchor="end" class="unit">${esc(o.x.label)}</text>`);
   parts.push('</g>');
-  parts.push(`<g clip-path="url(#clip${o.id || ''})">`);
+  parts.push(`<g clip-path="url(#clip${id})">`);
   for (const h of o.hlines || []) parts.push(`<line class="ref" x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(h.y))}" y2="${r1(ys(h.y))}" stroke="${h.color || FAINT}"${h.dash !== false ? ' stroke-dasharray="3 4"' : ''}/>`);
   for (const v of o.vlines || []) parts.push(`<line class="ref" y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(v.x))}" x2="${r1(xs(v.x))}" stroke="${v.color || FAINT}" stroke-dasharray="2 4"/>`);
-  (o.series || []).forEach((s, si) => {
-    const color = s.color || COLORS[si % COLORS.length];
+  // 先铺所有的淡彩（色块、线底下的色带），再画所有的线：后一条的色带不会盖到前一条的线上
+  const washes = [];
+  const lines = [];
+  const tags = [];
+  for (const s of named) {
+    const color = s.color;
+    const w = s.width ?? 1.7;
     if (s.band && s.band.length) {
       for (const run of splitRuns(s.band, s.gapX)) {
         const top = run.map(([x, lo]) => `${r1(xs(x))},${r1(ys(lo))}`);
         const bottom = run.map(([x, , hi]) => `${r1(xs(x))},${r1(ys(hi))}`).reverse();
-        parts.push(`<polygon class="band" points="${[...top, ...bottom].join(' ')}" fill="${color}"/>`);
+        washes.push(`<polygon class="band" points="${[...top, ...bottom].join(' ')}" fill="${color}" stroke="${shade(color, 0.2)}"/>`);
       }
     }
     const pts = (s.points || []).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
     for (const run of splitRuns(pts, s.gapX)) {
       if (run.length === 1) {
-        parts.push(`<circle cx="${r1(xs(run[0][0]))}" cy="${r1(ys(run[0][1]))}" r="2.2" fill="${color}"/>`);
+        lines.push(`<circle cx="${r1(xs(run[0][0]))}" cy="${r1(ys(run[0][1]))}" r="${r1(w + 0.9)}" fill="${lineOf(color)}"/>`);
         continue;
       }
       const coords = [];
@@ -2723,26 +2923,58 @@ function lineChart(o) {
         if (s.step && k > 0) coords.push(`${r1(xs(x))},${r1(ys(run[k - 1][1]))}`);
         coords.push(`${r1(xs(x))},${r1(ys(y))}`);
       });
-      parts.push(`<polyline fill="none" stroke="${color}" stroke-width="${s.width ?? 1.4}" stroke-opacity="${s.opacity ?? 0.9}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${coords.join(' ')}"/>`);
+      const at = coords.join(' ');
+      if (!s.dash && s.wash !== false) washes.push(`<polyline stroke="${color}" stroke-width="${r1(w + 4.2)}" points="${at}"/>`);
+      lines.push(`<polyline fill="none" stroke="${lineOf(color)}" stroke-width="${w}" stroke-opacity="${s.opacity ?? 0.96}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${at}"/>`);
     }
-    if (s.dots) for (const [x, y] of pts) parts.push(`<circle cx="${r1(xs(x))}" cy="${r1(ys(y))}" r="${s.dots}" fill="${color}"/>`);
-  });
-  parts.push('</g>');
+    if (s.dots) for (const [x, y] of pts) lines.push(`<circle cx="${r1(xs(x))}" cy="${r1(ys(y))}" r="${s.dots}" fill="${lineOf(color)}"/>`);
+    if (o.endLabels && s.label && pts.length) {
+      const [x, y] = pts[pts.length - 1];
+      tags.push({ label: s.label, color, dash: s.dash, ax: xs(x), ay: ys(y) });
+    }
+  }
+  if (washes.length) parts.push(`<g class="wash" filter="url(#pg${id})">${washes.join('')}</g>`);
+  parts.push(lines.join(''), '</g>');
   for (const d of o.dots || []) {
     if (!Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
-    const data = Object.entries(d.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
-    parts.push(
-      `<circle class="dot${d.act ? ' clickable' : ''}${d.cls ? ' ' + d.cls : ''}" cx="${r1(xs(d.x))}" cy="${r1(ys(d.y))}" r="${d.r ?? 3.4}" fill="${d.color || INK}" fill-opacity="0.85"${d.act ? ` data-act="${d.act}"` : ''}${data}>${d.title ? `<title>${esc(d.title)}</title>` : ''}</circle>`,
-    );
+    parts.push(dotMark(xs(d.x), ys(d.y), d.r ?? 3.4, d.color || INK, d));
+  }
+  if (tags.length) {
+    // 名字写在线的末端。末端挤在一起的，名字上下错开，再用一根细线牵回去
+    const at = spread(tags.map((t) => t.ay), 14.5, M.top + 4, M.top + ih - 2);
+    const lx = M.left + iw + 11;
+    parts.push('<g class="tags">');
+    tags.forEach((t, k) => {
+      const y = at[k];
+      if (t.ax < lx - 16 || Math.abs(y - t.ay) > 2.5) parts.push(`<line x1="${r1(t.ax + 4)}" y1="${r1(t.ay)}" x2="${r1(lx - 4)}" y2="${r1(y)}" stroke="${lineOf(t.color)}"${t.dash ? ' stroke-dasharray="2 3"' : ''}/>`);
+      parts.push(`<text class="endlabel" x="${r1(lx)}" y="${r1(y + 4)}" fill="${inkOf(t.color)}">${esc(t.label)}</text>`);
+    });
+    parts.push('</g>');
+  }
+  if (o.key) {
+    // 图里的小图例：线的末端挤在一处、没法逐条标注时用。放在图框里空着的一角，按 series 的顺序从上往下排
+    const items = named.filter((s) => s.label);
+    const kw = 34 + Math.max(0, ...items.map((s) => textW(s.label, 12)));
+    const kh = items.length * 17 + 6;
+    const kx = o.key.includes('w') ? M.left + 12 : M.left + iw - kw - 6;
+    const ky = o.key.includes('n') ? M.top + 6 : M.top + ih - kh - 8;
+    parts.push(`<g class="key"><rect x="${r1(kx - 6)}" y="${r1(ky - 3)}" width="${r1(kw + 10)}" height="${kh + 4}"/>`);
+    items.forEach((s, k) => {
+      const y = ky + 11 + k * 17;
+      if (!s.dash && s.wash !== false) parts.push(`<line class="kw" x1="${r1(kx)}" x2="${r1(kx + 24)}" y1="${y}" y2="${y}" stroke="${s.color}"/>`);
+      parts.push(`<line x1="${r1(kx)}" x2="${r1(kx + 24)}" y1="${y}" y2="${y}" stroke="${lineOf(s.color)}" stroke-width="${s.width ?? 1.7}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`);
+      parts.push(`<text class="endlabel" x="${r1(kx + 31)}" y="${y + 4}" fill="${inkOf(s.color)}">${esc(s.label)}</text>`);
+    });
+    parts.push('</g>');
   }
   parts.push('</svg>');
-  if (!o.legend) return parts.join('');
   // 图例放在 SVG 外面用 HTML 排，标签长短不一时能自动换行
-  const items = (o.series || []).map((s, si) => ({ label: s.label, color: s.color || COLORS[si % COLORS.length], dash: s.dash })).filter((s) => s.label);
-  const legend = items
-    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="1.6"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}/></svg>${esc(it.label)}</span>`)
-    .join('');
-  return `<figure class="chart-wrap"><figcaption class="legend">${legend}</figcaption>${parts.join('')}</figure>`;
+  let legend = '';
+  if (o.legend) {
+    const items = named.filter((s) => s.label);
+    legend = `<figcaption class="legend">${items.map((it) => `<span>${swatch(it.color, it.dash)}${esc(it.label)}</span>`).join('')}</figcaption>`;
+  }
+  return `<figure class="chart-wrap${W > 700 ? ' wide' : ''}">${legend}${parts.join('')}${o.caption ? `<p class="caption">${esc(o.caption)}</p>` : ''}</figure>`;
 }
 
 /** 配速轴（秒/公里）的刻度：步长取 10/15/20/30 秒或 1/2/5 分钟，大约 count 个。 */
@@ -2787,11 +3019,20 @@ exports.MADDER = MADDER;
 exports.GLASS = GLASS;
 exports.OCHRE = OCHRE;
 exports.VIOLET = VIOLET;
-exports.SAGE = SAGE;
+exports.TEAL = TEAL;
 exports.FAINT = FAINT;
 exports.esc = esc;
+exports.shade = shade;
+exports.contrast = contrast;
+exports.lineOf = lineOf;
+exports.inkOf = inkOf;
+exports.textW = textW;
+exports.spread = spread;
 exports.niceTicks = niceTicks;
 exports.monthTicks = monthTicks;
+exports.pigmentFilter = pigmentFilter;
+exports.swatch = swatch;
+exports.dotMark = dotMark;
 exports.lineChart = lineChart;
 exports.paceTicks = paceTicks;
 exports.extent = extent;
@@ -3146,6 +3387,209 @@ exports.wash = wash;
 exports.daub = daub;
 exports.chain = chain;
 exports.svg = svg;
+
+};
+// ---- ui/plots.js ----
+__defs["ui/plots.js"] = function (exports) {
+// 两张专门的图：
+//   abilityChart  各距离的预测配速和训练里实际跑出过的最快段落，画在同一根配速轴上；
+//   strideStrip   几秒钟里脚落在哪里——慢跑和快跑各一串脚印，间距按步幅画。
+// 都输出字符串，不碰 DOM。
+
+const { esc, shade, inkOf, lineOf, textW, paceTicks, extent, pigmentFilter, dotMark, swatch, INK, MADDER, GLASS } = __req("ui/charts.js");
+const { pace, duration, effortName, fixed } = __req("core/format.js");
+const { stridePlan } = __req("core/form.js");
+const { blob } = __req("ui/art/kit.js");
+
+const r1 = (x) => Math.round(x * 10) / 10;
+const paceFmt = (s) => {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.round(s - m * 60)).padStart(2, '0')}`;
+};
+
+/** 横轴上的距离名：整公里不带小数（“15 km”，不是“15.0 km”）。 */
+const tickName = (m) => ({ 1609.344: '1 英里', 21097.5: '半马', 42195: '全马' })[m] || (m >= 1000 ? `${+(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+
+/**
+ * 能力曲线。data 来自 core/report.js 的 abilityCurve。
+ * 横轴是距离（对数，刻度只标在真有数据的距离上），纵轴是配速（快的在上）。
+ * 预测：一条线、一道区间色带，每个距离上再立一根区间的竖线并写出预测成绩——读数不用回表里找。
+ * 实跑：近几周最快的一段是实心点，更早的历史最快是空心圈，都能点开那次跑步。
+ */
+function abilityChart(data, { width: W = 960, height: H = 380 } = {}) {
+  const { preds, efforts, weeks } = data;
+  const M = { top: 30, right: 24, bottom: 30, left: 46 };
+  const iw = W - M.left - M.right;
+  const ih = H - M.top - M.bottom;
+  const sk = (m, t) => t / (m / 1000);
+  const ms = [...preds.map((p) => p.m), ...efforts.map((e) => e.m)];
+  const l0 = Math.log(Math.min(...ms)) - 0.14;
+  const l1 = Math.log(Math.max(...ms)) + 0.14;
+  const xs = (m) => M.left + ((Math.log(m) - l0) / (l1 - l0)) * iw;
+  const vals = [...preds.flatMap((p) => [sk(p.m, p.lo), sk(p.m, p.hi)]), ...efforts.flatMap((e) => [sk(e.m, e.best.timeS), e.recent ? sk(e.m, e.recent.timeS) : NaN])];
+  let [pmin, pmax] = extent(vals, 0.06);
+  pmin -= (pmax - pmin) * 0.05; // 最快的那个预测上面还要写成绩
+  const ys = (p) => M.top + ((p - pmin) / (pmax - pmin)) * ih;
+  const C = GLASS;
+  const out = [`<svg class="chart ability" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="各距离的预测配速和训练里的最快段落">`];
+  out.push(`<defs>${pigmentFilter('pgability', W, H)}</defs>`);
+
+  // 坐标：横线对配速，竖线对距离（只在有名字的距离上画）
+  const ticks = paceTicks(pmin, pmax, 7).filter((v) => v > pmin + 4);
+  const named = new Map();
+  for (const p of preds) named.set(p.m, p.label);
+  for (const e of efforts) if (!named.has(e.m)) named.set(e.m, tickName(e.m));
+  const order = [...preds.map((p) => p.m), ...efforts.map((e) => e.m).filter((m) => !preds.some((p) => p.m === m))];
+  const taken = [];
+  const labels = [];
+  for (const m of order) {
+    const half = textW(named.get(m)) / 2 + 4;
+    const cx = xs(m);
+    if (taken.some(([a, b]) => cx + half > a && cx - half < b)) continue;
+    taken.push([cx - half, cx + half]);
+    labels.push(m);
+  }
+  out.push('<g class="grid">');
+  for (const v of ticks) out.push(`<line x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(v))}" y2="${r1(ys(v))}"/>`);
+  for (const m of named.keys()) out.push(`<line x1="${r1(xs(m))}" x2="${r1(xs(m))}" y1="${M.top}" y2="${M.top + ih + (labels.includes(m) ? 4 : 0)}"/>`);
+  out.push(`<line class="baseline" x1="${M.left}" x2="${M.left + iw}" y1="${M.top + ih}" y2="${M.top + ih}"/></g><g class="axis">`);
+  for (const v of ticks) out.push(`<text x="${M.left - 8}" y="${r1(ys(v) + 4)}" text-anchor="end">${paceFmt(v)}</text>`);
+  for (const m of labels) out.push(`<text x="${r1(xs(m))}" y="${H - 9}" text-anchor="middle">${esc(named.get(m))}</text>`);
+  out.push(`<text x="${M.left}" y="${M.top - 13}" class="unit">配速 /km（越往上越快）</text></g>`);
+
+  // 预测：区间色带 + 线底下的色带（都过淡彩滤镜），再是线本身
+  const at = (p, t) => `${r1(xs(p.m))},${r1(ys(sk(p.m, t)))}`;
+  const band = [...preds.map((p) => at(p, p.lo)), ...preds.map((p) => at(p, p.hi)).reverse()].join(' ');
+  const line = preds.map((p) => at(p, p.time));
+  // 跑量不够支撑的距离（只会在长的那头）：线改成虚的，点画成空心
+  const firm = preds.filter((p) => !p.caveat).length;
+  const solid = line.slice(0, Math.max(firm, 1)).join(' ');
+  const loose = firm < preds.length ? line.slice(Math.max(firm - 1, 0)).join(' ') : '';
+  out.push(`<g class="wash" filter="url(#pgability)"><polygon class="band" points="${band}" fill="${C}" stroke="${shade(C, 0.2)}"/>${firm > 1 ? `<polyline stroke="${C}" stroke-width="6.4" points="${solid}"/>` : ''}</g>`);
+  if (firm > 1) out.push(`<polyline fill="none" stroke="${lineOf(C)}" stroke-width="2.2" points="${solid}"/>`);
+  if (loose) out.push(`<polyline fill="none" stroke="${C}" stroke-width="1.6" stroke-dasharray="5 4" points="${loose}"/>`);
+  out.push(`<g class="whisker" stroke="${shade(C, 0.25)}">`);
+  for (const p of preds) {
+    const x = r1(xs(p.m));
+    const a = r1(ys(sk(p.m, p.lo)));
+    const b = r1(ys(sk(p.m, p.hi)));
+    out.push(`<path d="M${x} ${a}V${b}M${x - 4} ${a}h8M${x - 4} ${b}h8"/>`);
+  }
+  out.push('</g>');
+
+  // 实跑的段落。先画历史最快（空心），再画近期最快（实心）；同一段的话是实心外面套一圈
+  const tip = (e, what) => `${what}：${e.day} ${effortName(e.m)} ${duration(e.timeS)}（${pace(e.m / e.timeS)}/km），心率 ${fixed(e.avgHr, 0)}→${fixed(e.lastHr, 0)}。点开看这次跑步`;
+  for (const e of efforts) {
+    const same = e.recent && e.recent === e.best;
+    if (!same) out.push(dotMark(xs(e.m), ys(sk(e.m, e.best.timeS)), 4.2, INK, { hollow: true, act: 'detail', data: { id: e.best.id }, title: tip(e.best, '历史最快') }));
+  }
+  for (const e of efforts) {
+    if (!e.recent) continue;
+    const same = e.recent === e.best;
+    const cx = xs(e.m);
+    const cy = ys(sk(e.m, e.recent.timeS));
+    if (same) out.push(`<circle class="ring" cx="${r1(cx)}" cy="${r1(cy)}" r="7.4" stroke="${INK}"/>`);
+    out.push(dotMark(cx, cy, 4.4, MADDER, { act: 'detail', data: { id: e.recent.id }, title: tip(e.recent, same ? `近 ${weeks} 周最快，也是历史最快` : `近 ${weeks} 周最快`) }));
+  }
+
+  // 预测点和成绩
+  for (const p of preds) {
+    const cx = xs(p.m);
+    out.push(dotMark(cx, ys(sk(p.m, p.time)), 4, C, { hollow: !!p.caveat, title: `${p.label} 预测 ${duration(p.time)}（${duration(p.lo)} ~ ${duration(p.hi)}），${pace(p.m / p.time)}/km${p.caveat ? '。' + p.caveat : ''}` }));
+    out.push(`<text class="value${p.caveat ? ' loose' : ''}" x="${r1(cx)}" y="${r1(ys(sk(p.m, p.lo)) - 7)}" text-anchor="middle">${duration(p.time)}</text>`);
+  }
+  out.push('</svg>');
+
+  const key = (svg, text) => `<span>${svg}${text}</span>`;
+  const mark = (inner) => `<svg width="18" height="16" aria-hidden="true">${inner}</svg>`;
+  const legend = [
+    key(swatch(C), '预测配速；色带和竖线是预测区间，上面的数字是预测成绩'),
+    key(mark(`<circle cx="9" cy="8" r="4.4" fill="${MADDER}" stroke="${shade(MADDER, 0.42)}"/>`), `近 ${weeks} 周训练里最快的一段`),
+    key(mark(`<circle cx="9" cy="8" r="4.2" fill="none" stroke="${INK}" stroke-width="1.5"/>`), '更早的历史最快'),
+    efforts.some((e) => e.recent && e.recent === e.best) ? key(mark(`<circle cx="9" cy="8" r="6.6" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="9" cy="8" r="3.6" fill="${MADDER}"/>`), '两者是同一段') : '',
+    firm < preds.length ? key(mark(`<circle cx="9" cy="8" r="4" fill="none" stroke="${C}" stroke-width="1.5"/>`), '跑量不够支撑的距离，只是理论值') : '',
+  ].join('');
+  return `<figure class="chart-wrap wide"><figcaption class="legend">${legend}</figcaption>${out.join('')}</figure>`;
+}
+
+/** 一只鞋印的轮廓（厘米，朝右，鞋底中心在原点）：后跟、腰窝、前掌。左右脚是上下翻过来的同一个形状。 */
+const SOLE = blob([
+  [-14.5, 0.4],
+  [-12.5, -3.9],
+  [-4, -3.1],
+  [5, -5.2],
+  [12.5, -3.8],
+  [14.8, 0.6],
+  [12, 4.2],
+  [4, 4.6],
+  [-5, 2.6],
+  [-12.5, 3.6],
+]);
+
+/**
+ * 落脚点图。rows: [{ key, name, v（m/s）, spm（步/分）, color }]，各画一排：同一个起点、同一把米尺。
+ * 这是从上往下看的一串脚印（左右脚分在中线两侧），每个脚印是一次落脚，脚印的间距就是步幅；
+ * seconds 秒跑到哪里用一根虚线标出来。脚印的大小也按比例画（29 厘米长），位置按数据算（core/form.js 的 stridePlan）。
+ * 脚印是盖上去的颜料（过淡彩滤镜），它下面那根短竖线才是准确的落脚位置，不过滤镜。
+ */
+function strideStrip(rows, { seconds = 3, width: W = 960 } = {}) {
+  const plans = rows.map((r) => ({ ...r, plan: stridePlan(r.v, r.spm, seconds) })).filter((r) => r.plan);
+  if (!plans.length) return '';
+  const padL = 34;
+  const padR = 112;
+  const maxD = Math.max(...plans.map((r) => r.plan.distance));
+  const k = (W - padL - padR) / maxD; // 一米几个单位
+  const rowH = 96;
+  const H = plans.length * rowH + 24;
+  const X = (m) => padL + m * k;
+  const out = [`<svg class="chart strides" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${seconds} 秒内的落脚点">`];
+  out.push(`<defs>${pigmentFilter('pgstrides', W, H)}</defs>`);
+
+  // 共用的米尺：每排的底线下面都有一段竖的细线对着整米，最底下标米数
+  out.push('<g class="grid">');
+  plans.forEach((r, i) => {
+    const base = i * rowH + 56;
+    const to = i === plans.length - 1 ? H - 20 : (i + 1) * rowH;
+    for (let m = 0; m <= Math.floor(maxD); m++) out.push(`<line x1="${r1(X(m))}" x2="${r1(X(m))}" y1="${base}" y2="${to}"/>`);
+  });
+  out.push('</g><g class="axis">');
+  for (let m = 0; m <= Math.floor(maxD); m++) out.push(`<text x="${r1(X(m))}" y="${H - 6}" text-anchor="middle">${m}${m === Math.floor(maxD) ? ' 米' : ''}</text>`);
+  out.push('</g>');
+
+  const prints = [];
+  plans.forEach((r, i) => {
+    const p = r.plan;
+    const top = i * rowH;
+    const cy = top + 39; // 这一排脚印的中线
+    const base = top + 56; // 底线：落脚位置的刻度立在它上面
+    const ink = inkOf(r.color);
+    const end = X(p.distance);
+    out.push(`<text x="4" y="${top + 15}"><tspan class="rowname" fill="${ink}">${esc(r.name)}</tspan><tspan class="rowfacts" dx="14">每步 ${p.step.toFixed(2)} 米，每分钟 ${fixed(r.spm, 0)} 步；${seconds} 秒迈 ${fixed(p.steps)} 步，跑出 ${fixed(p.distance)} 米</tspan></text>`);
+    out.push(`<line class="ground" x1="${r1(X(0) - 12)}" x2="${r1(end + 6)}" y1="${base}" y2="${base}"/>`);
+    // 脚印：左脚在中线上面，右脚在下面，离中线 7 厘米
+    p.footfalls.forEach((x, n) => {
+      const side = n % 2 ? 1 : -1;
+      prints.push(`<path class="print" transform="translate(${r1(X(x))} ${r1(cy + side * 0.07 * k)}) scale(${(k / 100).toFixed(4)} ${((side * k) / 100).toFixed(4)})" d="${SOLE}" fill="${r.color}" stroke="${shade(r.color, 0.3)}"/>`);
+      out.push(`<path class="foot" d="M${r1(X(x))} ${base}v-6" stroke="${lineOf(r.color)}"/>`);
+    });
+    // seconds 秒时到了哪里
+    out.push(`<line class="flag" x1="${r1(end)}" x2="${r1(end)}" y1="${top + 22}" y2="${base + 5}" stroke="${lineOf(r.color)}"/>`);
+    out.push(`<text class="flagtext" x="${r1(end + 8)}" y="${cy + 4}" fill="${ink}">${seconds} 秒 · ${fixed(p.distance)} 米</text>`);
+    // 头一步的长度标出来
+    if (p.footfalls.length > 1) {
+      const a = r1(X(p.footfalls[0]));
+      const b = r1(X(p.footfalls[1]));
+      const y = base + 11;
+      out.push(`<path class="dim" d="M${a} ${y}H${b}M${a} ${y - 3}v6M${b} ${y - 3}v6" stroke="${ink}"/>`);
+      out.push(`<text class="dimtext" x="${r1((a + b) / 2)}" y="${y + 14}" text-anchor="middle" fill="${ink}">${p.step.toFixed(2)} 米</text>`);
+    }
+  });
+  out.push(`<g class="prints" filter="url(#pgstrides)">${prints.join('')}</g>`);
+  out.push('</svg>');
+  return `<figure class="chart-wrap wide">${out.join('')}</figure>`;
+}
+exports.abilityChart = abilityChart;
+exports.strideStrip = strideStrip;
 
 };
 // ---- ui/art/plants.js ----
@@ -4945,7 +5389,8 @@ exports.withPlates = withPlates;
 __defs["ui/view.js"] = function (exports) {
 // 页面渲染：state → HTML 字符串。纯函数，不碰 DOM，测试里直接对字符串断言。
 
-const { lineChart, extent, monthTicks, paceTicks, esc, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET, FAINT } = __req("ui/charts.js");
+const { lineChart, extent, monthTicks, paceTicks, esc, inkOf, swatch, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET, TEAL } = __req("ui/charts.js");
+const { abilityChart, strideStrip } = __req("ui/plots.js");
 const { pace, duration, fixed, distance, effortName } = __req("core/format.js");
 const { HR_GRID, hrPaceCurve, runDetail, KIND_LABEL } = __req("core/report.js");
 const { BAND } = __req("core/analysis.js");
@@ -5057,6 +5502,7 @@ function currentHtml(rep, res) {
     <div><b>${fixed(vol.weeklyKm, 0)} km</b><span>近 8 周周跑量<br><small>最长一次 ${fixed(vol.longestKm, 1)} km</small></span></div>
   </div>
   <table class="pred"><thead><tr><th>距离</th><th>预测</th><th>区间</th><th>配速</th><th>依据</th></tr></thead><tbody>${rows}</tbody></table>
+  ${rep.ability ? abilityChart(rep.ability) + `<p class="muted">上图把预测和实际跑出过的段落放在同一根配速轴上。点在线的下方，是训练里那一段比预测的比赛配速慢——训练不是比赛，这很正常；点贴着线或在线的上方，说明这个配速已经做到过。点一下圆点可以看那次跑步。</p>` : ''}
   <p class="muted">数字是 VDOT（Daniels 的跑步能力指数）。预测取“有氧估计”和“实测”中较高的那个为基础；10 km 以上再按跑量和训练配速（Tanda 公式）放慢，3 km 以下按速度储备加快。区间至少 ±${Math.round(BAND * 100)}%，这是回测的平均误差。没有校正气温：主要在热天训练的时期，预测偏保守。</p>
 </section>`;
 }
@@ -5073,13 +5519,13 @@ function trendHtml(rep, res) {
   const gap = 10 * DAY;
   const vdotChart = lineChart({
     id: 'vdot',
-    height: 260,
+    height: 340,
     x,
     y: { min: ymin, max: ymax, label: 'VDOT', format: (v) => v.toFixed(0) },
     series: [
-      { label: '有氧估计', color: LEAF, points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
-      { label: '近 12 周实测', color: MADDER, points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.1, dash: '4 3' },
-      { label: '当前能力', color: INK, points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 2.2 },
+      { label: '有氧估计', color: LEAF, width: 1.5, points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
+      { label: '近 12 周实测', color: MADDER, points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.5, dash: '5 3' },
+      { label: '当前能力', color: INK, points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 2.4 },
     ],
     vlines: rep.selected.map((i) => ({ x: rep.timeline[i].endMs, color: sel.get(i) })),
     dots: tl.map((p) => {
@@ -5087,14 +5533,14 @@ function trendHtml(rep, res) {
       return {
         x: p.endMs,
         y: p.vdot,
-        r: sel.has(i) ? 6 : 4,
+        r: sel.has(i) ? 6.5 : 3.6,
         color: sel.get(i) || INK,
         act: 'period',
         data: { i },
         title: `${p.day}：当前 ${fixed(p.vdot)}，有氧 ${fixed(p.vdotAerobic)}，实测 ${fixed(p.vdotPerf)}；${p.nRuns} 次路跑 ${fixed(p.runHours)} 小时（点击加入/移出对比）`,
       };
     }),
-    legend: true,
+    endLabels: true,
   });
   const keys = [
     ['5k', '5 km', 5000],
@@ -5102,13 +5548,14 @@ function trendHtml(rep, res) {
     ['hm', '半马', 21097.5],
     ['fm', '全马', 42195],
   ];
-  const paces = tl.flatMap((p) => keys.map(([k, , m]) => (p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN)));
+  // 全马的预测区间也要算进纵轴范围，不然色带会被图框裁掉
+  const paces = tl.flatMap((p) => [...keys.map(([k, , m]) => (p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN)), ...(p.predictions.fm ? [p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195] : [])]);
   const [pmin, pmax] = extent(paces, 0.06);
   const paceChart = lineChart({
     id: 'racepace',
-    height: 240,
+    height: 320,
     x,
-    y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km', format: paceFmt, ticks: paceTicks(pmin, pmax, 5) },
+    y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km（越往上越快）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
     series: keys.map(([k, label, m], j) => ({
       label,
       color: COLORS[j],
@@ -5116,14 +5563,14 @@ function trendHtml(rep, res) {
       band: k === 'fm' ? tl.filter((p) => p.predictions.fm).map((p) => [p.endMs, p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195]) : null,
       gapX: gap,
     })),
-    legend: true,
+    endLabels: true,
   });
   return `<section class="trend">
   <h2>各时期能力</h2>
-  <p class="muted">每周算一次，每次只用此前 ${res.opts.windowDays / 7} 周的路跑（越近权重越大）。<b>点图上的点</b>可以把那个时期加入下面的对比，再点一次移出。${rep.selected.length ? `<button type="button" class="link" data-act="reset-periods">恢复默认对比</button>` : ''}</p>
+  <p class="muted">每周算一次，每次只用此前 ${res.opts.windowDays / 7} 周的路跑（越近权重越大），所以图上每个点是一个“时期”。带颜色的大点和竖虚线是正在对比的几个时期：后面“不同时期：各心率能跑多快”和“步频与步幅”两章里，同一颜色的曲线和表格列就是它们。<b>点任意一个点</b>把那个时期加进去，再点一次移出。${rep.selected.length ? `<button type="button" class="link" data-act="reset-periods">恢复默认对比</button>` : ''}</p>
   ${vdotChart}
   ${paceChart}
-  <p class="muted">全马的阴影是预测区间。数据不足的周（断开处）不给预测。</p>
+  <p class="muted">全马那道宽的色带是预测区间。数据不足的周（断开处）不给预测。</p>
 </section>`;
 }
 
@@ -5138,16 +5585,17 @@ function periodsHtml(rep, res) {
   const late = res.timeline[latest.index].model ? hrPaceCurve(res.timeline[latest.index].model, 1) : [];
   const chart = lineChart({
     id: 'hrpace',
-    height: 300,
-    x: { min: hmin, max: hmax, format: (v) => `${v}` },
+    height: 390,
+    x: { min: hmin, max: hmax, label: '心率', format: (v) => `${v}` },
     y: { min: pmin, max: pmax, invert: true, label: '稳态配速 /km（平地、刚开始跑）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
     series: [
       ...rep.periods.map((p, k) => ({ label: `${p.fromDay.slice(2)}~${p.day.slice(2)}`, color: COLORS[k % COLORS.length], points: p.curve.map(([h, v]) => [h, secPerKm(v)]) })),
-      { label: '最近时期·跑了 1 小时后', color: COLORS[(rep.periods.length - 1) % COLORS.length], dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) },
+      { label: '最近时期·跑 1 小时后', color: COLORS[(rep.periods.length - 1) % COLORS.length], dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) },
     ],
-    legend: true,
+    // 各条线的末端都挤在右上角，逐条标注会牵出一把交叉的线；右下角是空的，按时间先后列在那里
+    key: 'se',
   });
-  const head = rep.periods.map((p, k) => `<th style="color:${COLORS[k % COLORS.length]}">${esc(p.fromDay.slice(5))}~${esc(p.day.slice(5))}<br><small>${p.nRuns} 次 ${fixed(p.runHours)} 小时</small></th>`).join('');
+  const head = rep.periods.map((p, k) => `<th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(p.fromDay.slice(5))}~${esc(p.day.slice(5))}<br><small>${p.nRuns} 次 ${fixed(p.runHours)} 小时</small></th>`).join('');
   const body = HR_GRID.map((hr, r) => {
     const cells = rep.periods.map((p) => {
       const c = p.rows[r];
@@ -5176,8 +5624,8 @@ function enduranceHtml(rep, res) {
   const gap = 10 * DAY;
   const drift = lineChart({
     id: 'drift',
-    width: 380,
-    height: 220,
+    width: 330,
+    height: 236,
     x,
     y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
     series: [{ color: OCHRE, points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
@@ -5186,8 +5634,8 @@ function enduranceHtml(rep, res) {
   const dc = rep.decouplings;
   const dec = lineChart({
     id: 'decouple',
-    width: 380,
-    height: 220,
+    width: 330,
+    height: 236,
     x,
     y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
     hlines: [{ y: 5, color: LEAF }],
@@ -5195,11 +5643,11 @@ function enduranceHtml(rep, res) {
   });
   const vol = lineChart({
     id: 'volume',
-    width: 380,
-    height: 220,
+    width: 330,
+    height: 236,
     x,
     y: { min: 0, max: Math.max(10, ...rep.timeline.map((p) => p.volume.weeklyKm)) * 1.1, label: '近 8 周平均周跑量 km（只算路跑）' },
-    series: [{ color: FAINT, points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
+    series: [{ color: TEAL, points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
   });
   return `<section class="endurance">
   <h2>耐力</h2>
@@ -5217,6 +5665,9 @@ function speedAxis(vs) {
   return { min, max, ticks };
 }
 
+/** 落脚点图画几秒。 */
+const STRIDE_SECONDS = 3;
+
 /** 步频与步幅。 */
 function formHtml(rep, res) {
   const f = rep.form;
@@ -5225,15 +5676,15 @@ function formHtml(rep, res) {
   const pts = [f.curve, ...f.periods.map((p) => p.curve)].flat();
   const x = speedAxis(pts.map((p) => p.v));
   const series = (key) => [
-    { label: '全部数据', color: INK, width: 2.2, points: f.curve.map((p) => [p.v, p[key]]) },
-    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.1, dots: 2.2, points: p.curve.map((q) => [q.v, q[key]]) })),
+    { label: '全部数据', color: INK, width: 2.4, points: f.curve.map((p) => [p.v, p[key]]) },
+    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.4, dots: 2.7, wash: false, points: p.curve.map((q) => [q.v, q[key]]) })),
   ];
   const [smin, smax] = extent(pts.map((p) => p.spm), 0.1);
   const [lmin, lmax] = extent(pts.map((p) => p.stride), 0.08);
-  const cadChart = lineChart({ id: 'cad', width: 560, height: 280, x, y: { min: smin, max: smax, label: '步频 步/分（横轴是配速）', format: (v) => v.toFixed(0) }, series: series('spm') });
-  const strideChart = lineChart({ id: 'stride', width: 560, height: 280, x, y: { min: lmin, max: lmax, label: '步幅 米/步（横轴是配速）', format: (v) => v.toFixed(2) }, series: series('stride') });
+  const cadChart = lineChart({ id: 'cad', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: smin, max: smax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: series('spm') });
+  const strideChart = lineChart({ id: 'stride', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: lmin, max: lmax, label: '步幅 米/步', format: (v) => v.toFixed(2) }, series: series('stride') });
   const legend = [{ label: '全部数据', color: INK }, ...names.map((n, k) => ({ label: n, color: COLORS[k % COLORS.length] }))]
-    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="1.6"/></svg>${esc(it.label)}</span>`)
+    .map((it) => `<span>${swatch(it.color)}${esc(it.label)}</span>`)
     .join('');
 
   const runs = f.perRun;
@@ -5244,11 +5695,11 @@ function formHtml(rep, res) {
   const FAST = MADDER;
   const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
   const bandDots = (key, color, name) =>
-    runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
+    runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3.2, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
   const trend = lineChart({
     id: 'cadtrend',
-    width: 560,
-    height: 260,
+    width: 480,
+    height: 270,
     x: tx,
     y: { min: bmin, max: bmax, label: '每次跑步在固定配速档的步频 步/分', format: (v) => v.toFixed(0) },
     series: [{ label: `慢跑档 ${band(f.bands.easy)}`, color: EASY, points: [] }, ...(f.bands.fast ? [{ label: `快跑档 ${band(f.bands.fast)}`, color: FAST, points: [] }] : [])],
@@ -5260,10 +5711,10 @@ function formHtml(rep, res) {
   const late = lates.length
     ? lineChart({
         id: 'cadlate',
-        width: 560,
-        height: 260,
+        width: 480,
+        height: 270,
         x: tx,
-        y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，已折算到同配速）' },
+        y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，折算到同配速）' },
         hlines: [{ y: 0 }, { y: -2, color: FAST }],
         series: [{ label: '后 1/3 比前 1/3；红线以下算明显下降', color: LEAF, points: [] }],
         dots: lates.map((r) => ({
@@ -5280,8 +5731,13 @@ function formHtml(rep, res) {
 
   const cell = (c) => (Number.isFinite(c.spm) ? `${fixed(c.spm, 0)} <small>${fixed(c.minutes, 0)} 分钟</small>` : '—');
   const rows = f.periods
-    .map((p, k) => `<tr><th style="color:${COLORS[k % COLORS.length]}">${esc(names[k])}</th><td class="num">${cell(p.easy)}</td><td class="num">${cell(p.fast)}</td><td class="num">${fixed(p.minutes / 60)} 小时</td></tr>`)
+    .map((p, k) => `<tr><th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(names[k])}</th><td class="num">${cell(p.easy)}</td><td class="num">${cell(p.fast)}</td><td class="num">${fixed(p.minutes / 60)} 小时</td></tr>`)
     .join('');
+  // 落脚点图：两个速度档各一排
+  const strideRows = [];
+  if (Number.isFinite(f.overall.easy.spm)) strideRows.push({ key: 'e', name: `慢跑档 ${pace(f.bands.easy.center)}/km`, v: f.bands.easy.center, spm: f.overall.easy.spm, color: EASY });
+  if (f.bands.fast && Number.isFinite(f.overall.fast.spm)) strideRows.push({ key: 'f', name: `快跑档 ${pace(f.bands.fast.center)}/km`, v: f.bands.fast.center, spm: f.overall.fast.spm, color: FAST });
+  const strides = strideRows.length ? strideStrip(strideRows, { seconds: STRIDE_SECONDS }) : '';
   const sh = f.share;
   const facts = [
     `速度每快 1 m/s（相当于从 5:33 提到 4:10），步频涨 ${fixed(f.slope)} 步/分。`,
@@ -5292,7 +5748,8 @@ function formHtml(rep, res) {
   <h2>步频与步幅</h2>
   <p class="muted">TCX 里和跑姿有关的只有步频；步幅由“速度 ÷ 步频”算出。用了 ${f.runs} 次路跑里 ${fixed(f.hours)} 小时的平路跑动（坡度 3% 以内，10 秒一块）。触地时间、垂直振幅、左右平衡、落地方式这些，TCX 里没有，这里看不出来。步频因人而异，这里只看它怎么变，不评判高低。</p>
   <ul class="facts">${facts.filter(Boolean).map((s) => `<li>${s}</li>`).join('')}</ul>
-  <div class="chart-wrap"><div class="legend">${legend}</div></div>
+  ${strides ? strides + `<p class="muted">上图：从上往下看，用两个速度档各跑 ${STRIDE_SECONDS} 秒留下的脚印（左右脚分在两侧）。脚印的间距就是步幅（该档的中心速度 ÷ 该档步频的中位数），两排共用底下的米尺，脚印大小也按比例画。提速主要靠步子变大还是步子变快，数一数、量一量就看得出来。</p>` : ''}
+  <div class="legend-row">${legend}</div>
   <div class="duo">${cadChart}${strideChart}</div>
   <table class="grid-table"><thead><tr><th>时期</th><th>慢跑档 ${esc(band(f.bands.easy))} 的步频</th><th>${f.bands.fast ? `快跑档 ${esc(band(f.bands.fast))} 的步频` : '快跑档（没有足够快的数据）'}</th><th>可用数据</th></tr></thead><tbody>${rows}
   <tr class="sep"><th>全部数据</th><td class="num">${cell(f.overall.easy)}</td><td class="num">${cell(f.overall.fast)}</td><td class="num">${fixed(f.hours)} 小时</td></tr></tbody></table>
@@ -5380,12 +5837,13 @@ function detailHtml(state) {
   const [hmin, hmax] = extent(hrs, 0.05);
   const hrChart = lineChart({
     id: 'dhr',
-    height: 220,
+    width: 940,
+    height: 250,
     x,
     y: { min: hmin, max: hmax, label: '心率' },
     series: [
-      { label: '实测', color: FAINT, points: hrPts, gapX: step * 3 / 60 + 0.01 },
-      { label: `模型（${d.period} 时期，当天偏移 ${fixed(d.u)}）`, color: GLASS, points: modelPts, gapX: step * 3 / 60 + 0.01 },
+      { label: '实测', color: MADDER, width: 1.5, points: hrPts, gapX: step * 3 / 60 + 0.01 },
+      { label: `模型（${d.period} 时期，当天偏移 ${fixed(d.u)}）`, color: GLASS, width: 1.5, wash: false, points: modelPts, gapX: step * 3 / 60 + 0.01 },
     ],
     legend: true,
   });
@@ -5393,10 +5851,11 @@ function detailHtml(state) {
   const [pmin, pmax] = ps.length ? extent(ps, 0.05) : [180, 480];
   const paceChart = lineChart({
     id: 'dpace',
-    height: 160,
+    width: 940,
+    height: 180,
     x,
     y: { min: pmin, max: pmax, invert: true, label: '等效平地配速 /km', format: paceFmt, ticks: paceTicks(pmin, pmax, 4) },
-    series: [{ color: INK, width: 1.2, points: pacePts.map(([t, p]) => [t, p >= 150 && p <= 600 ? p : NaN]), gapX: step * 3 / 60 + 0.01 }],
+    series: [{ color: INK, width: 1.3, wash: false, points: pacePts.map(([t, p]) => [t, p >= 150 && p <= 600 ? p : NaN]), gapX: step * 3 / 60 + 0.01 }],
   });
   const cadPts = [];
   for (let i = 0; i < d.n; i += step) {
@@ -5412,14 +5871,14 @@ function detailHtml(state) {
   const [cmin, cmax] = extent(cads, 0.1);
   const cadChart =
     cads.length > 10
-      ? lineChart({ id: 'dcad', height: 140, x, y: { min: cmin, max: cmax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: [{ color: VIOLET, width: 1.2, points: cadPts, gapX: (step * 3) / 60 + 0.01 }] })
+      ? lineChart({ id: 'dcad', width: 940, height: 160, x, y: { min: cmin, max: cmax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: [{ color: VIOLET, width: 1.3, wash: false, points: cadPts, gapX: (step * 3) / 60 + 0.01 }] })
       : '';
   const s = act.summary;
   return `<div class="detail">
   <p><b>${esc(act.file)}</b>：${distance(s.distance)}，${duration(s.recS)}，爬升 ${fixed(s.up, 0)} m。
   <button type="button" class="link" data-act="close-detail">关闭</button></p>
   ${hrChart}${paceChart}${cadChart}
-  <p class="muted">蓝线是用这个时期的模型、只给它这次的配速算出来的心率。和灰线差得多的地方，要么是心率带失锁，要么是模型没覆盖的情况（很热、很累、乳酸阈以上）。</p>
+  <p class="muted">蓝线是用这个时期的模型、只给它这次的配速算出来的心率。和红线（实测）差得多的地方，要么是心率带失锁，要么是模型没覆盖的情况（很热、很累、乳酸阈以上）。</p>
 </div>`;
 }
 

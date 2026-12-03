@@ -45,6 +45,8 @@ test('打包：产物是单个自足的 HTML', () => {
   assert.equal(/^\s*(?:import|export)\s*[{*]/m.test(built.js), false, '没有残留的模块语法');
   const inner = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
   assert.equal(/<\/script/i.test(inner), false);
+  // 有的编辑器/脚本存文件时会在开头塞一个 BOM（U+FEFF）。它落到 <style> 里会让第一条规则（:root，全部变量）整条失效
+  assert.equal(html.includes('\uFEFF'), false, '源文件里不能带 BOM');
   new vm.Script(built.js);
 });
 

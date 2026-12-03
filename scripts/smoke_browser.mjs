@@ -103,7 +103,32 @@ try {
     requestAnimationFrame(tick);
   })`);
   console.log('性能', perf);
+  // 连着往下滚两秒，看带滤镜的图表滚进来时每秒还能画几帧
+  const scrollFps = await evaluate(`new Promise((done) => {
+    let frames = 0;
+    const t0 = performance.now();
+    const tick = () => { frames++; window.scrollBy(0, 28); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); else done(Math.round((frames * 1000) / (performance.now() - t0))); };
+    requestAnimationFrame(tick);
+  })`);
+  console.log('滚动时帧率', scrollFps);
   await shot('1_report_full.png', true);
+  // 单张图按实际大小截（整页图缩小后看不清）；scale 是放大倍数
+  const shotEl = async (sel, name, { scale = 1, part = null } = {}) => {
+    const r = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height }; })()`);
+    if (!r) return console.log('没找到', sel);
+    if (part) (r.x += r.width * part[0]), (r.y += r.height * part[1]), (r.width *= part[2]), (r.height *= part[3]);
+    const res = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { ...r, scale } });
+    writeFileSync(path.join(OUT, name), Buffer.from(res.data, 'base64'));
+    console.log('截图', path.join(OUT, name));
+  };
+  await shotEl('section.current .chart-wrap', '7_ability.png');
+  await shotEl('section.current .chart-wrap', '7_ability_zoom.png', { scale: 2, part: [0.3, 0.1, 0.5, 0.75] });
+  await shotEl('section.periods .chart-wrap', '8_hrpace.png');
+  await shotEl('section.endurance .trio', '9_endurance.png');
+  await shotEl('section.form svg.strides', '10_strides.png');
+  await shotEl('section.form svg.strides', '10_strides_zoom.png', { scale: 2, part: [0, 0, 0.5, 1] });
+  await shotEl('section.trend .chart-wrap', '12_vdot_zoom.png', { scale: 2.5, part: [0.3, 0.05, 0.4, 0.6] });
+  await shotEl('section.form .duo', '11_form_curves.png');
   // 报告开头（卷首图 + 前两章）按实际大小截一张
   await evaluate('window.scrollTo(0, 0)');
   await sleep(200);

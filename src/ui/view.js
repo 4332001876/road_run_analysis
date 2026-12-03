@@ -1,6 +1,7 @@
 // 页面渲染：state → HTML 字符串。纯函数，不碰 DOM，测试里直接对字符串断言。
 
-import { lineChart, extent, monthTicks, paceTicks, esc, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET, FAINT } from './charts.js';
+import { lineChart, extent, monthTicks, paceTicks, esc, inkOf, swatch, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET, TEAL } from './charts.js';
+import { abilityChart, strideStrip } from './plots.js';
 import { pace, duration, fixed, distance, effortName } from '../core/format.js';
 import { HR_GRID, hrPaceCurve, runDetail, KIND_LABEL } from '../core/report.js';
 import { BAND } from '../core/analysis.js';
@@ -112,6 +113,7 @@ function currentHtml(rep, res) {
     <div><b>${fixed(vol.weeklyKm, 0)} km</b><span>近 8 周周跑量<br><small>最长一次 ${fixed(vol.longestKm, 1)} km</small></span></div>
   </div>
   <table class="pred"><thead><tr><th>距离</th><th>预测</th><th>区间</th><th>配速</th><th>依据</th></tr></thead><tbody>${rows}</tbody></table>
+  ${rep.ability ? abilityChart(rep.ability) + `<p class="muted">上图把预测和实际跑出过的段落放在同一根配速轴上。点在线的下方，是训练里那一段比预测的比赛配速慢——训练不是比赛，这很正常；点贴着线或在线的上方，说明这个配速已经做到过。点一下圆点可以看那次跑步。</p>` : ''}
   <p class="muted">数字是 VDOT（Daniels 的跑步能力指数）。预测取“有氧估计”和“实测”中较高的那个为基础；10 km 以上再按跑量和训练配速（Tanda 公式）放慢，3 km 以下按速度储备加快。区间至少 ±${Math.round(BAND * 100)}%，这是回测的平均误差。没有校正气温：主要在热天训练的时期，预测偏保守。</p>
 </section>`;
 }
@@ -128,13 +130,13 @@ function trendHtml(rep, res) {
   const gap = 10 * DAY;
   const vdotChart = lineChart({
     id: 'vdot',
-    height: 260,
+    height: 340,
     x,
     y: { min: ymin, max: ymax, label: 'VDOT', format: (v) => v.toFixed(0) },
     series: [
-      { label: '有氧估计', color: LEAF, points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
-      { label: '近 12 周实测', color: MADDER, points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.1, dash: '4 3' },
-      { label: '当前能力', color: INK, points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 2.2 },
+      { label: '有氧估计', color: LEAF, width: 1.5, points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
+      { label: '近 12 周实测', color: MADDER, points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.5, dash: '5 3' },
+      { label: '当前能力', color: INK, points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 2.4 },
     ],
     vlines: rep.selected.map((i) => ({ x: rep.timeline[i].endMs, color: sel.get(i) })),
     dots: tl.map((p) => {
@@ -142,14 +144,14 @@ function trendHtml(rep, res) {
       return {
         x: p.endMs,
         y: p.vdot,
-        r: sel.has(i) ? 6 : 4,
+        r: sel.has(i) ? 6.5 : 3.6,
         color: sel.get(i) || INK,
         act: 'period',
         data: { i },
         title: `${p.day}：当前 ${fixed(p.vdot)}，有氧 ${fixed(p.vdotAerobic)}，实测 ${fixed(p.vdotPerf)}；${p.nRuns} 次路跑 ${fixed(p.runHours)} 小时（点击加入/移出对比）`,
       };
     }),
-    legend: true,
+    endLabels: true,
   });
   const keys = [
     ['5k', '5 km', 5000],
@@ -157,13 +159,14 @@ function trendHtml(rep, res) {
     ['hm', '半马', 21097.5],
     ['fm', '全马', 42195],
   ];
-  const paces = tl.flatMap((p) => keys.map(([k, , m]) => (p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN)));
+  // 全马的预测区间也要算进纵轴范围，不然色带会被图框裁掉
+  const paces = tl.flatMap((p) => [...keys.map(([k, , m]) => (p.predictions[k] ? p.predictions[k].time / (m / 1000) : NaN)), ...(p.predictions.fm ? [p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195] : [])]);
   const [pmin, pmax] = extent(paces, 0.06);
   const paceChart = lineChart({
     id: 'racepace',
-    height: 240,
+    height: 320,
     x,
-    y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km', format: paceFmt, ticks: paceTicks(pmin, pmax, 5) },
+    y: { min: pmin, max: pmax, invert: true, label: '预测比赛配速 /km（越往上越快）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
     series: keys.map(([k, label, m], j) => ({
       label,
       color: COLORS[j],
@@ -171,14 +174,14 @@ function trendHtml(rep, res) {
       band: k === 'fm' ? tl.filter((p) => p.predictions.fm).map((p) => [p.endMs, p.predictions.fm.lo / 42.195, p.predictions.fm.hi / 42.195]) : null,
       gapX: gap,
     })),
-    legend: true,
+    endLabels: true,
   });
   return `<section class="trend">
   <h2>各时期能力</h2>
-  <p class="muted">每周算一次，每次只用此前 ${res.opts.windowDays / 7} 周的路跑（越近权重越大）。<b>点图上的点</b>可以把那个时期加入下面的对比，再点一次移出。${rep.selected.length ? `<button type="button" class="link" data-act="reset-periods">恢复默认对比</button>` : ''}</p>
+  <p class="muted">每周算一次，每次只用此前 ${res.opts.windowDays / 7} 周的路跑（越近权重越大），所以图上每个点是一个“时期”。带颜色的大点和竖虚线是正在对比的几个时期：后面“不同时期：各心率能跑多快”和“步频与步幅”两章里，同一颜色的曲线和表格列就是它们。<b>点任意一个点</b>把那个时期加进去，再点一次移出。${rep.selected.length ? `<button type="button" class="link" data-act="reset-periods">恢复默认对比</button>` : ''}</p>
   ${vdotChart}
   ${paceChart}
-  <p class="muted">全马的阴影是预测区间。数据不足的周（断开处）不给预测。</p>
+  <p class="muted">全马那道宽的色带是预测区间。数据不足的周（断开处）不给预测。</p>
 </section>`;
 }
 
@@ -193,16 +196,17 @@ function periodsHtml(rep, res) {
   const late = res.timeline[latest.index].model ? hrPaceCurve(res.timeline[latest.index].model, 1) : [];
   const chart = lineChart({
     id: 'hrpace',
-    height: 300,
-    x: { min: hmin, max: hmax, format: (v) => `${v}` },
+    height: 390,
+    x: { min: hmin, max: hmax, label: '心率', format: (v) => `${v}` },
     y: { min: pmin, max: pmax, invert: true, label: '稳态配速 /km（平地、刚开始跑）', format: paceFmt, ticks: paceTicks(pmin, pmax, 6) },
     series: [
       ...rep.periods.map((p, k) => ({ label: `${p.fromDay.slice(2)}~${p.day.slice(2)}`, color: COLORS[k % COLORS.length], points: p.curve.map(([h, v]) => [h, secPerKm(v)]) })),
-      { label: '最近时期·跑了 1 小时后', color: COLORS[(rep.periods.length - 1) % COLORS.length], dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) },
+      { label: '最近时期·跑 1 小时后', color: COLORS[(rep.periods.length - 1) % COLORS.length], dash: '5 4', width: 1.5, points: late.map(([h, v]) => [h, secPerKm(v)]) },
     ],
-    legend: true,
+    // 各条线的末端都挤在右上角，逐条标注会牵出一把交叉的线；右下角是空的，按时间先后列在那里
+    key: 'se',
   });
-  const head = rep.periods.map((p, k) => `<th style="color:${COLORS[k % COLORS.length]}">${esc(p.fromDay.slice(5))}~${esc(p.day.slice(5))}<br><small>${p.nRuns} 次 ${fixed(p.runHours)} 小时</small></th>`).join('');
+  const head = rep.periods.map((p, k) => `<th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(p.fromDay.slice(5))}~${esc(p.day.slice(5))}<br><small>${p.nRuns} 次 ${fixed(p.runHours)} 小时</small></th>`).join('');
   const body = HR_GRID.map((hr, r) => {
     const cells = rep.periods.map((p) => {
       const c = p.rows[r];
@@ -231,8 +235,8 @@ function enduranceHtml(rep, res) {
   const gap = 10 * DAY;
   const drift = lineChart({
     id: 'drift',
-    width: 380,
-    height: 220,
+    width: 330,
+    height: 236,
     x,
     y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
     series: [{ color: OCHRE, points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
@@ -241,8 +245,8 @@ function enduranceHtml(rep, res) {
   const dc = rep.decouplings;
   const dec = lineChart({
     id: 'decouple',
-    width: 380,
-    height: 220,
+    width: 330,
+    height: 236,
     x,
     y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
     hlines: [{ y: 5, color: LEAF }],
@@ -250,11 +254,11 @@ function enduranceHtml(rep, res) {
   });
   const vol = lineChart({
     id: 'volume',
-    width: 380,
-    height: 220,
+    width: 330,
+    height: 236,
     x,
     y: { min: 0, max: Math.max(10, ...rep.timeline.map((p) => p.volume.weeklyKm)) * 1.1, label: '近 8 周平均周跑量 km（只算路跑）' },
-    series: [{ color: FAINT, points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
+    series: [{ color: TEAL, points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
   });
   return `<section class="endurance">
   <h2>耐力</h2>
@@ -272,6 +276,9 @@ function speedAxis(vs) {
   return { min, max, ticks };
 }
 
+/** 落脚点图画几秒。 */
+const STRIDE_SECONDS = 3;
+
 /** 步频与步幅。 */
 export function formHtml(rep, res) {
   const f = rep.form;
@@ -280,15 +287,15 @@ export function formHtml(rep, res) {
   const pts = [f.curve, ...f.periods.map((p) => p.curve)].flat();
   const x = speedAxis(pts.map((p) => p.v));
   const series = (key) => [
-    { label: '全部数据', color: INK, width: 2.2, points: f.curve.map((p) => [p.v, p[key]]) },
-    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.1, dots: 2.2, points: p.curve.map((q) => [q.v, q[key]]) })),
+    { label: '全部数据', color: INK, width: 2.4, points: f.curve.map((p) => [p.v, p[key]]) },
+    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.4, dots: 2.7, wash: false, points: p.curve.map((q) => [q.v, q[key]]) })),
   ];
   const [smin, smax] = extent(pts.map((p) => p.spm), 0.1);
   const [lmin, lmax] = extent(pts.map((p) => p.stride), 0.08);
-  const cadChart = lineChart({ id: 'cad', width: 560, height: 280, x, y: { min: smin, max: smax, label: '步频 步/分（横轴是配速）', format: (v) => v.toFixed(0) }, series: series('spm') });
-  const strideChart = lineChart({ id: 'stride', width: 560, height: 280, x, y: { min: lmin, max: lmax, label: '步幅 米/步（横轴是配速）', format: (v) => v.toFixed(2) }, series: series('stride') });
+  const cadChart = lineChart({ id: 'cad', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: smin, max: smax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: series('spm') });
+  const strideChart = lineChart({ id: 'stride', width: 480, height: 290, x: { ...x, label: '配速' }, y: { min: lmin, max: lmax, label: '步幅 米/步', format: (v) => v.toFixed(2) }, series: series('stride') });
   const legend = [{ label: '全部数据', color: INK }, ...names.map((n, k) => ({ label: n, color: COLORS[k % COLORS.length] }))]
-    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="1.6"/></svg>${esc(it.label)}</span>`)
+    .map((it) => `<span>${swatch(it.color)}${esc(it.label)}</span>`)
     .join('');
 
   const runs = f.perRun;
@@ -299,11 +306,11 @@ export function formHtml(rep, res) {
   const FAST = MADDER;
   const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
   const bandDots = (key, color, name) =>
-    runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
+    runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3.2, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
   const trend = lineChart({
     id: 'cadtrend',
-    width: 560,
-    height: 260,
+    width: 480,
+    height: 270,
     x: tx,
     y: { min: bmin, max: bmax, label: '每次跑步在固定配速档的步频 步/分', format: (v) => v.toFixed(0) },
     series: [{ label: `慢跑档 ${band(f.bands.easy)}`, color: EASY, points: [] }, ...(f.bands.fast ? [{ label: `快跑档 ${band(f.bands.fast)}`, color: FAST, points: [] }] : [])],
@@ -315,10 +322,10 @@ export function formHtml(rep, res) {
   const late = lates.length
     ? lineChart({
         id: 'cadlate',
-        width: 560,
-        height: 260,
+        width: 480,
+        height: 270,
         x: tx,
-        y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，已折算到同配速）' },
+        y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，折算到同配速）' },
         hlines: [{ y: 0 }, { y: -2, color: FAST }],
         series: [{ label: '后 1/3 比前 1/3；红线以下算明显下降', color: LEAF, points: [] }],
         dots: lates.map((r) => ({
@@ -335,8 +342,13 @@ export function formHtml(rep, res) {
 
   const cell = (c) => (Number.isFinite(c.spm) ? `${fixed(c.spm, 0)} <small>${fixed(c.minutes, 0)} 分钟</small>` : '—');
   const rows = f.periods
-    .map((p, k) => `<tr><th style="color:${COLORS[k % COLORS.length]}">${esc(names[k])}</th><td class="num">${cell(p.easy)}</td><td class="num">${cell(p.fast)}</td><td class="num">${fixed(p.minutes / 60)} 小时</td></tr>`)
+    .map((p, k) => `<tr><th style="color:${inkOf(COLORS[k % COLORS.length])}">${esc(names[k])}</th><td class="num">${cell(p.easy)}</td><td class="num">${cell(p.fast)}</td><td class="num">${fixed(p.minutes / 60)} 小时</td></tr>`)
     .join('');
+  // 落脚点图：两个速度档各一排
+  const strideRows = [];
+  if (Number.isFinite(f.overall.easy.spm)) strideRows.push({ key: 'e', name: `慢跑档 ${pace(f.bands.easy.center)}/km`, v: f.bands.easy.center, spm: f.overall.easy.spm, color: EASY });
+  if (f.bands.fast && Number.isFinite(f.overall.fast.spm)) strideRows.push({ key: 'f', name: `快跑档 ${pace(f.bands.fast.center)}/km`, v: f.bands.fast.center, spm: f.overall.fast.spm, color: FAST });
+  const strides = strideRows.length ? strideStrip(strideRows, { seconds: STRIDE_SECONDS }) : '';
   const sh = f.share;
   const facts = [
     `速度每快 1 m/s（相当于从 5:33 提到 4:10），步频涨 ${fixed(f.slope)} 步/分。`,
@@ -347,7 +359,8 @@ export function formHtml(rep, res) {
   <h2>步频与步幅</h2>
   <p class="muted">TCX 里和跑姿有关的只有步频；步幅由“速度 ÷ 步频”算出。用了 ${f.runs} 次路跑里 ${fixed(f.hours)} 小时的平路跑动（坡度 3% 以内，10 秒一块）。触地时间、垂直振幅、左右平衡、落地方式这些，TCX 里没有，这里看不出来。步频因人而异，这里只看它怎么变，不评判高低。</p>
   <ul class="facts">${facts.filter(Boolean).map((s) => `<li>${s}</li>`).join('')}</ul>
-  <div class="chart-wrap"><div class="legend">${legend}</div></div>
+  ${strides ? strides + `<p class="muted">上图：从上往下看，用两个速度档各跑 ${STRIDE_SECONDS} 秒留下的脚印（左右脚分在两侧）。脚印的间距就是步幅（该档的中心速度 ÷ 该档步频的中位数），两排共用底下的米尺，脚印大小也按比例画。提速主要靠步子变大还是步子变快，数一数、量一量就看得出来。</p>` : ''}
+  <div class="legend-row">${legend}</div>
   <div class="duo">${cadChart}${strideChart}</div>
   <table class="grid-table"><thead><tr><th>时期</th><th>慢跑档 ${esc(band(f.bands.easy))} 的步频</th><th>${f.bands.fast ? `快跑档 ${esc(band(f.bands.fast))} 的步频` : '快跑档（没有足够快的数据）'}</th><th>可用数据</th></tr></thead><tbody>${rows}
   <tr class="sep"><th>全部数据</th><td class="num">${cell(f.overall.easy)}</td><td class="num">${cell(f.overall.fast)}</td><td class="num">${fixed(f.hours)} 小时</td></tr></tbody></table>
@@ -435,12 +448,13 @@ export function detailHtml(state) {
   const [hmin, hmax] = extent(hrs, 0.05);
   const hrChart = lineChart({
     id: 'dhr',
-    height: 220,
+    width: 940,
+    height: 250,
     x,
     y: { min: hmin, max: hmax, label: '心率' },
     series: [
-      { label: '实测', color: FAINT, points: hrPts, gapX: step * 3 / 60 + 0.01 },
-      { label: `模型（${d.period} 时期，当天偏移 ${fixed(d.u)}）`, color: GLASS, points: modelPts, gapX: step * 3 / 60 + 0.01 },
+      { label: '实测', color: MADDER, width: 1.5, points: hrPts, gapX: step * 3 / 60 + 0.01 },
+      { label: `模型（${d.period} 时期，当天偏移 ${fixed(d.u)}）`, color: GLASS, width: 1.5, wash: false, points: modelPts, gapX: step * 3 / 60 + 0.01 },
     ],
     legend: true,
   });
@@ -448,10 +462,11 @@ export function detailHtml(state) {
   const [pmin, pmax] = ps.length ? extent(ps, 0.05) : [180, 480];
   const paceChart = lineChart({
     id: 'dpace',
-    height: 160,
+    width: 940,
+    height: 180,
     x,
     y: { min: pmin, max: pmax, invert: true, label: '等效平地配速 /km', format: paceFmt, ticks: paceTicks(pmin, pmax, 4) },
-    series: [{ color: INK, width: 1.2, points: pacePts.map(([t, p]) => [t, p >= 150 && p <= 600 ? p : NaN]), gapX: step * 3 / 60 + 0.01 }],
+    series: [{ color: INK, width: 1.3, wash: false, points: pacePts.map(([t, p]) => [t, p >= 150 && p <= 600 ? p : NaN]), gapX: step * 3 / 60 + 0.01 }],
   });
   const cadPts = [];
   for (let i = 0; i < d.n; i += step) {
@@ -467,14 +482,14 @@ export function detailHtml(state) {
   const [cmin, cmax] = extent(cads, 0.1);
   const cadChart =
     cads.length > 10
-      ? lineChart({ id: 'dcad', height: 140, x, y: { min: cmin, max: cmax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: [{ color: VIOLET, width: 1.2, points: cadPts, gapX: (step * 3) / 60 + 0.01 }] })
+      ? lineChart({ id: 'dcad', width: 940, height: 160, x, y: { min: cmin, max: cmax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: [{ color: VIOLET, width: 1.3, wash: false, points: cadPts, gapX: (step * 3) / 60 + 0.01 }] })
       : '';
   const s = act.summary;
   return `<div class="detail">
   <p><b>${esc(act.file)}</b>：${distance(s.distance)}，${duration(s.recS)}，爬升 ${fixed(s.up, 0)} m。
   <button type="button" class="link" data-act="close-detail">关闭</button></p>
   ${hrChart}${paceChart}${cadChart}
-  <p class="muted">蓝线是用这个时期的模型、只给它这次的配速算出来的心率。和灰线差得多的地方，要么是心率带失锁，要么是模型没覆盖的情况（很热、很累、乳酸阈以上）。</p>
+  <p class="muted">蓝线是用这个时期的模型、只给它这次的配速算出来的心率。和红线（实测）差得多的地方，要么是心率带失锁，要么是模型没覆盖的情况（很热、很累、乳酸阈以上）。</p>
 </div>`;
 }
 

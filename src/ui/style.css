@@ -257,27 +257,58 @@ tr.clickable:hover { background: rgba(47, 93, 80, 0.05); }
 tr.active { background: rgba(47, 93, 80, 0.1); }
 
 /* ── 图表 ───────────────────────────────────────────────────────── */
+/* 数据是页面上颜色最浓的东西：线底下垫一道洇开的淡彩色带，点是一滴颜料、边上积一道深色。
+   装饰画的颜色不动，靠数据自己的颜色把它们压住。 */
 
 svg.chart { display: block; margin: 6px 0 10px; overflow: visible; }
 svg.chart text { font-family: var(--serif); }
-.chart-wrap { margin: 16px 0; }
-.chart-wrap .legend {
-  display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 12.5px; color: var(--ink-soft); letter-spacing: 0.03em;
+.chart-wrap { position: relative; margin: 18px 0; }
+.chart-wrap .legend, .legend-row {
+  display: flex; flex-wrap: wrap; gap: 3px 20px; font-size: 12.5px; color: var(--ink-soft); letter-spacing: 0.03em;
   padding-bottom: 5px; margin-bottom: 3px;
 }
-.chart-wrap .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-row { margin-top: 18px; }
+.chart-wrap .legend span, .legend-row span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-wrap .caption { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
 svg.chart .grid line { stroke: var(--rule-faint); }
 svg.chart .grid .baseline { stroke: var(--rule); }
-svg.chart .axis text { fill: var(--ink-faint); font-size: 11px; letter-spacing: 0.03em; }
-svg.chart .unit { fill: var(--ink-soft); font-size: 11px; letter-spacing: 0.06em; }
-svg.chart .band { opacity: 0.14; }
+svg.chart .axis text { fill: var(--ink-soft); font-size: 11.5px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+svg.chart .axis .unit, svg.chart .unit { fill: var(--ink-soft); font-size: 11.5px; letter-spacing: 0.06em; }
+svg.chart .ref { stroke-width: 1; }
+/* 淡彩：线底下的色带、预测区间的色块 */
+svg.chart .wash polyline { fill: none; stroke-opacity: 0.4; stroke-linecap: round; stroke-linejoin: round; }
+svg.chart .band { fill-opacity: 0.27; stroke-opacity: 0.5; stroke-width: 1; stroke-linejoin: round; }
 svg.chart polyline { stroke-linecap: round; stroke-linejoin: round; }
-/* 点的外面留一圈纸色：挨在一起的点各自分明，不糊成一条黑带 */
-svg.chart .dot { stroke: var(--paper); stroke-width: 1.1; }
+/* 点：外面留一圈纸色，挨在一起的点各自分明，不糊成一条带 */
+svg.chart .halo { fill: var(--paper); }
+svg.chart .dot { stroke-width: 0.9; }
 svg.chart .dot.clickable { cursor: pointer; }
-svg.chart .dot.soft { opacity: 0.72; }
-svg.chart .dot.clickable:hover { stroke: var(--ink); stroke-width: 1.5; }
+svg.chart .dot.soft { opacity: 0.86; }
+svg.chart .dot.clickable:hover { stroke: var(--ink); stroke-width: 1.7; }
+svg.chart .ring { fill: none; stroke-width: 1; }
+/* 写在线末端的名字，和牵回去的细线 */
+svg.chart .tags line { stroke-width: 0.8; stroke-opacity: 0.55; }
+svg.chart .endlabel { font-size: 12px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+svg.chart .key rect { fill: var(--paper); fill-opacity: 0.82; }
+svg.chart .key .kw { stroke-width: 6; stroke-opacity: 0.32; stroke-linecap: round; }
+/* 能力曲线：区间的竖线、写在预测点上面的成绩 */
+svg.chart .whisker path { fill: none; stroke-width: 1.1; }
+svg.chart .value {
+  font-size: 12.5px; fill: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: 0.01em;
+  paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round;
+}
+svg.chart .value.loose { fill: var(--ink-faint); }
+/* 落脚点图：脚印是盖上去的颜料，底线上的短竖线是准确的落脚位置 */
+svg.strides .rowname { font-size: 13px; font-weight: 600; letter-spacing: 0.05em; }
+svg.strides .rowfacts { font-size: 12px; fill: var(--ink-soft); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+svg.strides .ground { stroke: var(--ink-soft); stroke-width: 1; }
+svg.strides .flag { stroke-width: 1.2; stroke-dasharray: 4 3; }
+svg.strides .flagtext, svg.strides .dimtext { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+svg.strides .foot { stroke-width: 1.6; }
+svg.strides .dim { fill: none; stroke-width: 0.9; }
+svg.strides .print { stroke-width: 1.4; stroke-linejoin: round; }
 
+.trio .chart-wrap, .duo .chart-wrap { margin: 6px 0; }
 .trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 24px; }
 .duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 10px 28px; }
 .facts { margin: 8px 0; padding-left: 6px; list-style: none; }
@@ -355,6 +386,9 @@ details p, details li { color: var(--ink-soft); }
   .grid-table small { display: none; }
   .plate { width: 58px; height: 60px; margin-top: -34px; }
   .frontis figcaption { letter-spacing: 0.18em; }
+  /* 宽图在窄屏上不硬缩（字会小到看不清），保持可读的大小，横向滑动着看 */
+  .chart-wrap.wide { overflow-x: auto; }
+  .chart-wrap.wide > svg.chart { min-width: 660px; }
 }
 
 /* ── 打印：去掉衬纸、影子和粘性栏 ───────────────────────────────── */

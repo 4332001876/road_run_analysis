@@ -21,7 +21,7 @@ test('图表：刻度、转义、配速轴倒置、可点击的点', () => {
     dots: [{ x: 5, y: 300, act: 'period', data: { i: 3 }, title: 'a<b' }],
     legend: true,
   });
-  assert.match(svg, /^<figure class="chart-wrap"><figcaption class="legend">.*<svg class="chart"/s);
+  assert.match(svg, /^<figure class="chart-wrap wide"><figcaption class="legend">.*<svg class="chart"/s);
   assert.ok(svg.includes('&lt;b&gt;') && !svg.includes('<b>'));
   assert.match(svg, /data-act="period" data-i="3"/);
   // invert：小的配速值（更快）画在上面

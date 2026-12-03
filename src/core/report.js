@@ -74,6 +74,29 @@ export function personalBests(res) {
   return out;
 }
 
+/**
+ * “能力曲线”图要的数据：截至 point 这个时期的各距离预测，和训练里实际跑出过的最快段落放在一起。
+ *   preds   [{ key, m, label, time, lo, hi, method, caveat }]  按距离从短到长
+ *   efforts [{ m, best, recent }]  每个距离历史最快的一段，和近 effortDays 天里最快的一段（没有就是 null；
+ *           两者是同一段时 recent === best）。只算 point 之前的，排除掉的段落不算。
+ * point 没有预测时返回 null。
+ */
+export function abilityCurve(res, point) {
+  if (!point || !point.predictions) return null;
+  const preds = DISTANCES.filter((d) => point.predictions[d.key]).map((d) => ({ ...d, ...point.predictions[d.key] }));
+  if (!preds.length) return null;
+  const excluded = new Set(res.opts.excludeEfforts || []);
+  const from = point.endMs - res.opts.effortDays * DAY;
+  const fastest = (list) => list.reduce((b, e) => (!b || e.timeS < b.timeS ? e : b), null);
+  const efforts = [];
+  for (const m of EFFORT_DISTANCES) {
+    const list = res.efforts.filter((e) => e.m === m && e.startMs <= point.endMs && !excluded.has(`${e.id}|${e.m}`));
+    if (!list.length) continue;
+    efforts.push({ m, best: fastest(list), recent: fastest(list.filter((e) => e.startMs > from)) });
+  }
+  return { preds, efforts, weeks: Math.round(res.opts.effortDays / 7) };
+}
+
 /** 活动列表的行，按开始时间排序（读不了的放最后）。 */
 export function activityRows(acts, tz) {
   const sorted = acts.slice().sort((x, y) => (x.ok && y.ok ? x.startMs - y.startMs : x.ok ? -1 : y.ok ? 1 : 0));
@@ -195,6 +218,7 @@ export function buildReport(acts, res, { selected } = {}) {
     periods,
     selected: sel,
     timeline: tl,
+    ability: abilityCurve(res, latest),
     pbs: personalBests(res),
     backtest: backtest(res),
     activities: activityRows(acts, res.opts.tzOffsetMin),

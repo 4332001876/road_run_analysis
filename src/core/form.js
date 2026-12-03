@@ -182,6 +182,19 @@ export function formReport(roads, periods = []) {
   };
 }
 
+/**
+ * 以速度 v（m/s）、步频 spm（步/分）跑 seconds 秒，脚落在哪里。给“落脚点”图用。
+ * 返回 { step（每步多少米）, dt（两步隔多少秒）, footfalls（各次落脚离起点多少米，第一步在 0）, distance（一共跑出多少米）, steps（迈了几步，可以不是整数） }。
+ */
+export function stridePlan(v, spm, seconds = 3) {
+  if (!(v > 0) || !(spm > 0) || !(seconds > 0)) return null;
+  const step = (v * 60) / spm;
+  const dt = 60 / spm;
+  const footfalls = [];
+  for (let i = 0; i * dt < seconds - 1e-9; i++) footfalls.push(i * step);
+  return { step, dt, footfalls, distance: v * seconds, steps: seconds / dt };
+}
+
 /** 时期的起止毫秒（给 formReport 用）：endMs 往前 windowDays 天。 */
 export function periodRange(endMs, windowDays) {
   return { fromMs: endMs - windowDays * DAY, endMs };
