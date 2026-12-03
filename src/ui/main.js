@@ -4,6 +4,7 @@ import { loadInputs } from '../core/files.js';
 import { analyze } from '../core/analysis.js';
 import { buildReport } from '../core/report.js';
 import { render } from './view.js';
+import { frontispiece } from './ornaments.js';
 
 const later = (fn) => new Promise((resolve, reject) => setTimeout(() => Promise.resolve().then(fn).then(resolve, reject), 0));
 
@@ -26,7 +27,18 @@ export function createApp({ window, document }) {
   };
 
   const draw = () => {
-    root.innerHTML = render(state);
+    const html = render(state);
+    // 卷首图有几十万个字符，而且永远是同一张：页面上已经有一张的话就把那个节点留下来，
+    // 新 HTML 里先放一个空壳再换回去。这样每次点击不必重新解析它，上面的动画也不会从头开始。
+    const kept = root.querySelector('svg.vista');
+    const art = frontispiece();
+    if (kept && html.includes(art)) {
+      root.innerHTML = html.replace(art, '<svg class="vista"></svg>');
+      const shell = root.querySelector('svg.vista');
+      if (shell && shell.parentNode) shell.parentNode.replaceChild(kept, shell);
+    } else {
+      root.innerHTML = html;
+    }
   };
 
   function analysisOptions() {

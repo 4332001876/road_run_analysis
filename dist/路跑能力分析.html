@@ -4,94 +4,377 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>路跑能力分析</title>
-<style>:root {
-  --fg: #111827;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --bg: #f9fafb;
-  --card: #fff;
-  --accent: #2563eb;
-  --bad: #dc2626;
-  font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  color: var(--fg);
-  background: var(--bg);
-}
-* { box-sizing: border-box; }
-body { margin: 0; line-height: 1.55; font-size: 15px; }
-h1 { font-size: 22px; margin: 0; }
-h2 { font-size: 18px; margin: 0 0 8px; }
-h3 { font-size: 15px; margin: 16px 0 4px; }
-small { color: var(--muted); }
-button {
-  font: inherit; padding: 4px 12px; border: 1px solid var(--accent); background: var(--accent); color: #fff;
-  border-radius: 6px; cursor: pointer;
-}
-button.secondary { background: #fff; color: var(--accent); }
-button.link { border: none; background: none; color: var(--accent); padding: 0 2px; font-size: 13px; }
-input, select { font: inherit; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; }
-input[type='number'] { width: 70px; }
+<style>/* 维多利亚博物学图册：一页铜版纸摊在印花衬纸上。
+   卷首是一张程序画的铜版远景（src/ui/art/），每章标题旁挂一枚小标本。
+   正文不用色块和阴影，靠细线、留白、衬线字；颜色取手工上色用的那几种颜料。 */
 
-.landing { max-width: 820px; margin: 40px auto; padding: 0 16px; }
-.drop {
-  margin: 20px 0; padding: 32px; border: 2px dashed #93c5fd; border-radius: 12px; background: #eff6ff; text-align: center; cursor: pointer;
+:root {
+  --desk: #f0eadb;
+  --paper: #fbf8f1;
+  --paper-deep: #f4efe2;
+  --panel: #fffdf7;
+  --ink: #33302a;
+  --ink-soft: #6a6153;
+  --ink-faint: #9d9482;
+  --rule: #d8cdb6;
+  --rule-faint: #ebe3d2;
+  --leaf: #2f5d50;
+  --madder: #b0522c;
+  --ochre: #c08a1e;
+  --sage: #8a9a4b;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
+
+  /* 纸和颜料的三张无缝贴图（都是一小段 SVG 噪声，浏览器只栅格化一次）：
+     --fibre   纸的纤维颗粒，很细，240px；
+     --foxing  旧纸受潮氧化留下的黄晕，很大、很淡，480px——上一版太密太深，像发霉，这里只留一点点；
+     --pigment 颜料的浓淡：一张围着中灰起伏的噪声，大尺度的缓慢起伏（一笔里颜料有厚有薄）加一点细颗粒。
+               用“柔光”压在画上：比中灰亮的地方把颜色提淡一点，暗的地方压深一点，白纸和墨线几乎不动，
+               所以不会出黑影（“颜色加深”会把深色的地方烧成一块块黑斑，不用它）。 */
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='b' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0 0.15 0 0 0 1.1 -0.38'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23b)' opacity='.28'/%3E%3C/svg%3E");
+  --foxing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='a' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.007' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.45 0 0 0 0 0.34 0 0 0 0 0.16 1.5 0 0 0 -0.6'/%3E%3C/filter%3E%3Crect width='480' height='480' filter='url(%23a)' opacity='.13'/%3E%3C/svg%3E");
+  --pigment: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='p' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='1.6 0 0 0 -0.3 1.6 0 0 0 -0.3 1.6 0 0 0 -0.3 0 0 0 0 1' result='m'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' seed='12' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='1.4 0 0 0 -0.2 1.4 0 0 0 -0.2 1.4 0 0 0 -0.2 0 0 0 0 1'/%3E%3CfeComposite in2='m' operator='arithmetic' k1='0' k2='0.5' k3='0.5' k4='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23p)'/%3E%3C/svg%3E");
+  /* 衬纸上的小枝叶印花，96px 一个单元 */
+  --wallpaper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='none' stroke='%236f8a5c' stroke-width='.8' stroke-linecap='round' stroke-linejoin='round' opacity='.22'%3E%3Cg transform='translate(24 66) rotate(-24)'%3E%3Cpath d='M0 0V-26M0-8C6-10 9-16 8-22C2-20-1-14 0-8ZM0-4C-6-6-9-12-8-18C-2-16 1-10 0-4ZM0-26C3-30 3-35 0-39C-3-35-3-30 0-26Z'/%3E%3C/g%3E%3Cg transform='translate(72 18) rotate(156)'%3E%3Cpath d='M0 0V-26M0-8C6-10 9-16 8-22C2-20-1-14 0-8ZM0-4C-6-6-9-12-8-18C-2-16 1-10 0-4ZM0-26C3-30 3-35 0-39C-3-35-3-30 0-26Z'/%3E%3C/g%3E%3C/g%3E%3Cg fill='%23b0522c' opacity='.22'%3E%3Ccircle cx='60' cy='72' r='1.3'/%3E%3Ccircle cx='12' cy='24' r='1.3'/%3E%3C/g%3E%3C/svg%3E");
+  font-family: var(--serif);
+  color: var(--ink);
 }
-.progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
-.progress div { height: 100%; background: var(--accent); }
-.error { color: var(--bad); }
-.note { background: #fef3c7; padding: 6px 12px; border-radius: 6px; }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.72;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--desk);
+  /* 从上方玻璃顶照下来的两片天光，压在印花上 */
+  background-image:
+    radial-gradient(1200px 560px at 50% -260px, rgba(255, 253, 244, 0.85), transparent 70%),
+    radial-gradient(900px 480px at 104% -80px, rgba(206, 224, 228, 0.5), transparent 68%),
+    var(--wallpaper);
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-attachment: fixed, fixed, scroll;
+}
+
+::selection { background: #dfe8d8; color: var(--ink); }
+
+h1 { font-size: 23px; font-weight: 500; letter-spacing: 0.14em; margin: 0; }
+h2 { font-size: 16.5px; font-weight: 600; letter-spacing: 0.09em; margin: 0 0 10px; }
+h3 { font-size: 15px; font-weight: 600; letter-spacing: 0.06em; margin: 20px 0 6px; color: var(--leaf); }
+small { color: var(--ink-soft); font-size: 12.5px; }
+p { margin: 0.6em 0; }
+
+button {
+  font: inherit;
+  font-size: 13.5px;
+  letter-spacing: 0.08em;
+  padding: 4px 14px;
+  border: 1px solid var(--leaf);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--leaf);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+button:hover { background: var(--leaf); color: var(--panel); }
+button.secondary { color: var(--ink-soft); border-color: var(--rule); }
+button.secondary:hover { background: var(--paper-deep); color: var(--ink); }
+button.link {
+  border: none; background: none; padding: 0 2px; font-size: 12.5px; letter-spacing: 0.04em;
+  color: var(--ink-soft); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px;
+}
+button.link:hover { background: none; color: var(--madder); text-decoration-color: var(--madder); }
+
+input, select {
+  font: inherit; font-size: 13.5px; padding: 1px 4px; color: var(--ink);
+  border: none; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent;
+}
+input[type='number'] { width: 62px; }
+select { border: 1px solid var(--rule); border-radius: 2px; padding: 1px 2px; background: var(--panel); }
+input[type='radio'] { accent-color: var(--leaf); }
+input:focus, select:focus, button:focus-visible { outline: 1px dotted var(--sage); outline-offset: 2px; }
+
+/* ── 纸页：首页和报告都是摊在衬纸上的一页 ───────────────────────── */
+
+.landing, .report {
+  position: relative;
+  background-color: var(--paper);
+  background-image: var(--fibre), var(--foxing);
+  /* 细线、一圈留白、再一道淡线，最后是纸页落在桌上的影子 */
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 0 0 6px var(--paper),
+    0 0 0 7px var(--rule-faint),
+    0 26px 60px -34px rgba(70, 55, 25, 0.45);
+}
+
+/* ── 卷首图 ─────────────────────────────────────────────────────── */
+
+.frontis { position: relative; margin: 0 0 20px; }
+.frontis svg.vista { display: block; width: 100%; height: auto; overflow: visible; }
+.frontis svg text { font-family: var(--serif); }
+/* 压在整张图上的两层（正好盖住画框以内：画框在 1200×400 的图里是 7…1193 × 7…393）：
+   先是纸的纤维（正片叠底，画上的每一处都透出纸纹），再是颜料的浓淡（柔光，主要落在有颜色的地方）。 */
+.frontis::before, .frontis::after {
+  content: ''; position: absolute; pointer-events: none;
+  top: 0; left: 0.583%; right: 0.583%; margin-top: 0.583%; aspect-ratio: 1186 / 386;
+}
+.frontis::before { background-image: var(--fibre); mix-blend-mode: multiply; }
+.frontis::after { background-image: var(--pigment); mix-blend-mode: soft-light; }
+.frontis figcaption {
+  margin-top: 8px; text-align: center; font-size: 11.5px; letter-spacing: 0.32em; color: var(--ink-faint);
+}
+
+/* ── 首页 ───────────────────────────────────────────────────────── */
+
+.landing { max-width: 900px; margin: 34px auto 90px; padding: 30px 46px 46px; }
+.landing h1 { text-align: center; margin-top: 26px; }
+.landing h1::after {
+  content: ''; display: block; height: 3px; width: 64px; margin: 14px auto 0;
+  border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+}
+.landing > p { color: var(--ink-soft); }
+.landing > p:first-of-type {
+  text-align: center; font-style: italic; color: var(--ink-soft); max-width: 32em; margin: 14px auto 0;
+}
+.drop {
+  position: relative;
+  max-width: 640px; margin: 30px auto 26px; padding: 38px 24px; text-align: center;
+  border: 1px solid var(--rule); border-radius: 2px;
+  background: rgba(255, 253, 247, 0.7);
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.drop::before, .drop::after {
+  content: ''; position: absolute; width: 14px; height: 14px; border: 1px solid var(--sage);
+}
+.drop::before { top: 6px; left: 6px; border-right: none; border-bottom: none; }
+.drop::after { bottom: 6px; right: 6px; border-left: none; border-top: none; }
+.drop:hover { border-color: var(--leaf); background: rgba(255, 253, 247, 0.95); }
+.drop p { margin: 8px 0; }
+.drop strong { font-weight: 600; letter-spacing: 0.06em; }
+
+.progress { height: 2px; background: var(--rule-faint); overflow: hidden; }
+.progress div { height: 100%; background: var(--leaf); transition: width 0.3s; }
+.error { color: var(--madder); text-align: center; }
+.note {
+  background: #fbf5e5; border-left: 2px solid var(--ochre); padding: 8px 14px; color: var(--ink-soft);
+}
+
+/* ── 顶栏 ───────────────────────────────────────────────────────── */
 
 header.top {
-  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center;
-  padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 3;
+  display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center;
+  padding: 12px 26px;
+  background: rgba(251, 248, 241, 0.95);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 4px 0 -3px var(--rule-faint);
 }
-.settings { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; }
-.report { max-width: 1100px; margin: 0 auto; padding: 12px 20px 60px; }
-.report section, .landing section.about { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
-.muted { color: var(--muted); font-size: 13px; }
-.faint { color: #9ca3af; }
+header.top h1 { font-size: 17px; letter-spacing: 0.18em; }
+.settings { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--ink-soft); }
+.settings label { letter-spacing: 0.04em; }
 
-.cards, .layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
-.card, .layers > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; }
-.card b, .layers b { font-size: 22px; }
-.card span, .layers span { font-size: 13px; color: var(--muted); }
+/* ── 报告 ───────────────────────────────────────────────────────── */
 
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.report { max-width: 1090px; margin: 30px auto 80px; padding: 30px 48px 70px; counter-reset: plate; }
+.report section { padding: 38px 0 28px; border-top: 1px solid var(--rule); }
+.report section:first-of-type { border-top: none; padding-top: 4px; }
+.report section > h2 { display: flex; align-items: baseline; gap: 11px; }
+.report section > h2::before {
+  counter-increment: plate;
+  content: counter(plate, cjk-ideographic);
+  flex: none;
+  font-size: 10.5px; letter-spacing: 0; font-weight: 400; color: var(--ink-faint);
+  border: 1px solid var(--rule); border-radius: 50%;
+  width: 19px; height: 19px; line-height: 17px; text-align: center;
+  transform: translateY(-1px);
+}
+.report section > h2::after {
+  content: ''; order: 1; flex: 1 1 auto; min-width: 16px; border-top: 1px solid var(--rule-faint);
+  transform: translateY(-5px);
+}
+/* 章节小图：立在标题那条细线的右端，高出标题一截 */
+.plate {
+  position: relative;
+  order: 2; flex: none; align-self: flex-end;
+  width: 84px; height: 86px; margin: -50px 0 -10px 2px;
+}
+/* 小图上也压一层颜料的浓淡 */
+.plate::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: var(--pigment); mix-blend-mode: soft-light;
+}
+.plate svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.plate svg text { font-family: var(--serif); }
+
+.muted { color: var(--ink-soft); font-size: 13px; }
+.faint { color: var(--ink-faint); }
+
+/* 概览：不用卡片，用竖细线分栏 */
+.cards, .layers {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(172px, 1fr)); gap: 6px 0; margin: 6px 0 16px;
+}
+.card, .layers > div {
+  display: flex; flex-direction: column; padding: 4px 18px;
+  border-left: 1px solid var(--rule-faint);
+}
+.card:first-child, .layers > div:first-child { border-left: none; padding-left: 0; }
+.card b, .layers b {
+  font-size: 26px; font-weight: 400; line-height: 1.34;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.01em;
+}
+.card span, .layers span { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }
+
+/* ── 表 ─────────────────────────────────────────────────────────── */
+
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--rule-faint); text-align: left; vertical-align: baseline; }
+thead th {
+  font-weight: 500; font-size: 12.5px; letter-spacing: 0.08em; color: var(--ink-soft);
+  border-bottom: 1px solid var(--rule);
+}
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-td.big { font-size: 17px; font-weight: 600; }
-td.bad { color: var(--bad); }
-tr.caveat td.big { color: var(--muted); }
-small.warn { color: #b45309; }
-table.pred { margin: 12px 0 6px; }
+td.big { font-size: 17px; letter-spacing: 0.02em; }
+td.bad { color: var(--madder); }
+tr.caveat td.big { color: var(--ink-faint); }
+small.warn { color: var(--ochre); }
+table.pred { margin: 16px 0 8px; }
 .grid-table th, .grid-table td { text-align: center; }
-.grid-table tr.sep th, .grid-table tr.sep td { border-top: 2px solid var(--line); }
-table.pb td { line-height: 1.9; }
-.effort { display: inline-block; margin-right: 18px; }
-.chip { background: #f3f4f6; border-radius: 10px; padding: 1px 8px; font-size: 13px; }
-.scroll { max-height: 520px; overflow: auto; }
+.grid-table thead th { border-bottom: none; }
+.grid-table thead th > small { font-size: 11.5px; letter-spacing: 0.02em; }
+.grid-table tbody th { font-weight: 400; color: var(--ink-soft); text-align: left; }
+.grid-table tr.sep th, .grid-table tr.sep td { border-top: 1px solid var(--rule); }
+table.pb th { font-weight: 500; letter-spacing: 0.06em; width: 5.5em; }
+table.pb td { line-height: 2.1; }
+.effort { display: inline-block; margin-right: 20px; }
+.effort b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip {
+  border: 1px solid var(--rule); border-radius: 2px; padding: 1px 7px; font-size: 12.5px;
+  display: inline-block; margin: 2px 4px 2px 0; background: var(--panel);
+}
+.scroll { max-height: 540px; overflow: auto; }
+.scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll::-webkit-scrollbar-thumb { background: var(--rule); }
+.scroll::-webkit-scrollbar-track { background: transparent; }
 tr.clickable { cursor: pointer; }
-tr.clickable:hover { background: #f3f4f6; }
-tr.active { background: #dbeafe; }
+tr.clickable:hover { background: rgba(47, 93, 80, 0.05); }
+tr.active { background: rgba(47, 93, 80, 0.1); }
 
-svg.chart { display: block; margin: 4px 0 8px; overflow: visible; }
-.chart-wrap { margin: 8px 0; }
-.chart-wrap .legend { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--muted); }
-.chart-wrap .legend span { display: inline-flex; align-items: center; gap: 4px; }
-svg.chart .grid line { stroke: #f0f0f0; }
-svg.chart .axis text, svg.chart .legend text { font-size: 11px; fill: var(--muted); }
-svg.chart .unit { font-size: 11px; fill: var(--muted); }
-svg.chart .band { opacity: 0.12; }
+/* ── 图表 ───────────────────────────────────────────────────────── */
+
+svg.chart { display: block; margin: 6px 0 10px; overflow: visible; }
+svg.chart text { font-family: var(--serif); }
+.chart-wrap { margin: 16px 0; }
+.chart-wrap .legend {
+  display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 12.5px; color: var(--ink-soft); letter-spacing: 0.03em;
+  padding-bottom: 5px; margin-bottom: 3px;
+}
+.chart-wrap .legend span { display: inline-flex; align-items: center; gap: 6px; }
+svg.chart .grid line { stroke: var(--rule-faint); }
+svg.chart .grid .baseline { stroke: var(--rule); }
+svg.chart .axis text { fill: var(--ink-faint); font-size: 11px; letter-spacing: 0.03em; }
+svg.chart .unit { fill: var(--ink-soft); font-size: 11px; letter-spacing: 0.06em; }
+svg.chart .band { opacity: 0.14; }
+svg.chart polyline { stroke-linecap: round; stroke-linejoin: round; }
+/* 点的外面留一圈纸色：挨在一起的点各自分明，不糊成一条黑带 */
+svg.chart .dot { stroke: var(--paper); stroke-width: 1.1; }
 svg.chart .dot.clickable { cursor: pointer; }
-svg.chart .dot.soft { opacity: 0.7; }
-svg.chart .dot.clickable:hover { stroke: #000; stroke-width: 2; }
-.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px; }
-.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 8px 16px; }
-.facts { margin: 6px 0; padding-left: 20px; }
-.detail { border: 1px solid #bfdbfe; background: #f8fbff; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+svg.chart .dot.soft { opacity: 0.72; }
+svg.chart .dot.clickable:hover { stroke: var(--ink); stroke-width: 1.5; }
 
-details summary { cursor: pointer; list-style: revert; }
-details summary h2 { display: inline; }
-.refs { font-size: 13px; color: var(--muted); }
+.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 24px; }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 10px 28px; }
+.facts { margin: 8px 0; padding-left: 6px; list-style: none; }
+.facts li { margin: 4px 0; padding-left: 20px; position: relative; }
+.facts li::before {
+  content: '◆'; position: absolute; left: 0; top: 0; font-size: 8px; color: var(--sage); line-height: 3.2;
+}
+
+.detail {
+  border: 1px solid var(--rule); background: var(--panel);
+  padding: 14px 20px; margin: 14px 0;
+  box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--rule-faint);
+}
+
+details summary { cursor: pointer; list-style: revert; color: var(--ink-soft); }
+details summary h2 { display: inline; color: var(--ink); }
+details[open] summary { margin-bottom: 8px; }
+details p, details li { color: var(--ink-soft); }
+.refs { font-size: 12.5px; color: var(--ink-soft); padding-left: 20px; }
+.refs li { margin: 3px 0; }
+.landing section.about { margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--rule); }
+
+/* ── 动画：只在用户没有要求“减少动态效果”时启用 ─────────────────── */
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sway { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.7deg); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes wave { 0%, 100% { transform: scaleX(1) skewY(0deg); } 50% { transform: scaleX(0.86) skewY(6deg); } }
+  @keyframes drift { 0%, 100% { transform: translateX(-16px); } 50% { transform: translateX(18px); } }
+  @keyframes flap { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.2); } }
+  @keyframes flit {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    18% { transform: translate(38px, -26px) rotate(8deg); }
+    36% { transform: translate(84px, -8px) rotate(-6deg); }
+    54% { transform: translate(60px, 22px) rotate(-14deg); }
+    72% { transform: translate(18px, 30px) rotate(4deg); }
+    88% { transform: translate(-16px, 10px) rotate(10deg); }
+    100% { transform: translate(0, 0) rotate(0deg); }
+  }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* 一直在动的：标本轻摆、云慢移、蝴蝶扇翅并绕飞、采光亭上的小旗 */
+  .vista .sway { animation: sway 7.5s ease-in-out infinite; }
+  .vista .v-cloud { animation: drift 52s ease-in-out infinite; }
+  .vista .flap { animation: flap 0.46s ease-in-out infinite; }
+  .vista .flit { animation: flit 21s ease-in-out infinite; }
+  .vista .v-flag { transform-box: fill-box; transform-origin: 0 50%; animation: wave 2.6s ease-in-out infinite; }
+
+  /* 首页进场：天色先出，远山远林升起，园子铺开，温室的拱一笔画出来，近处的树和人，最后是标本和蝴蝶 */
+  .enter .v-sky { animation: fade 1.8s ease-out both; }
+  .enter .v-far { animation: rise 1.4s 0.25s ease-out both; }
+  .enter .v-ground { animation: fade 1.2s 0.5s ease-out both; }
+  .enter .v-house { animation: fade 1.3s 0.7s ease-out both; }
+  .enter .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 2.2s 0.9s ease-in-out forwards; }
+  .enter .v-near { animation: fade 1.2s 1s ease-out both; }
+  .enter .v-plants { animation: rise 1.5s 1.1s ease-out both; }
+  .enter .v-fly { animation: fade 1.4s 2s ease-out both; }
+  .enter > h1, .enter > p, .enter > .drop { animation: rise 0.9s 0.6s ease-out both; }
+}
+
+/* ── 窄屏 ───────────────────────────────────────────────────────── */
+
+@media (max-width: 760px) {
+  body { font-size: 14.5px; }
+  .landing { margin: 10px 8px 60px; padding: 14px 16px 30px; }
+  .report { margin: 10px 8px 60px; padding: 14px 16px 50px; }
+  header.top { padding: 10px 16px; }
+  .card, .layers > div { padding: 4px 12px; }
+  .drop { padding: 28px 16px; }
+  th, td { padding: 5px 6px; }
+  table.pred, table.pb, table.acts { font-size: 12.5px; }
+  .grid-table { font-size: 12px; letter-spacing: 0; }
+  .grid-table small { display: none; }
+  .plate { width: 58px; height: 60px; margin-top: -34px; }
+  .frontis figcaption { letter-spacing: 0.18em; }
+}
+
+/* ── 打印：去掉衬纸、影子和粘性栏 ───────────────────────────────── */
+
+@media print {
+  body { background: #fff; }
+  .landing, .report { box-shadow: none; background-image: none; max-width: none; margin: 0; padding: 0 8mm; }
+  .frontis::before, .frontis::after, .plate::after { display: none; }
+  header.top { position: static; background: none; backdrop-filter: none; box-shadow: none; }
+  .report section { break-inside: avoid; }
+  .detail { box-shadow: none; }
+  details[open] summary { page-break-after: avoid; }
+  .scroll { max-height: none; overflow: visible; }
+}
 </style>
 </head>
 <body>
@@ -2333,7 +2616,17 @@ exports.buildReport = buildReport;
 __defs["ui/charts.js"] = function (exports) {
 // 手写的 SVG 折线图。输出字符串，页面用 innerHTML 放进去；不依赖任何图表库，也能在 Node 里测。
 
-const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#4b5563'];
+// 手工上色的矿物/植物颜料：松绿、赭红、普鲁士蓝、藤黄、紫罗兰、墨褐、橄榄。
+// 色相和明度都拉开，缩小或并列时也分得清。
+const COLORS = ['#2f5d50', '#b0522c', '#3a6ea5', '#c08a1e', '#6b4f8f', '#3b3833', '#8a9a4b'];
+const INK = '#332f28';
+const LEAF = '#2f5d50';
+const MADDER = '#b0522c';
+const GLASS = '#3a6ea5';
+const OCHRE = '#c08a1e';
+const VIOLET = '#6b4f8f';
+const SAGE = '#8a9a4b';
+const FAINT = '#b3a894';
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -2399,16 +2692,17 @@ function lineChart(o) {
   const parts = [`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`];
   parts.push(`<defs><clipPath id="clip${o.id || ''}"><rect x="${M.left}" y="${M.top}" width="${iw}" height="${ih}"/></clipPath></defs>`);
   parts.push('<g class="grid">');
+  // 只留横向的极淡细线，纵向不画：像手工描的坐标纸，不要表格感
   for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<line x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(t.v))}" y2="${r1(ys(t.v))}"/>`);
-  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<line y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(t.v))}" x2="${r1(xs(t.v))}"/>`);
+  parts.push(`<line class="baseline" x1="${M.left}" x2="${M.left + iw}" y1="${M.top + ih}" y2="${M.top + ih}"/>`);
   parts.push('</g><g class="axis">');
-  for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<text x="${M.left - 6}" y="${r1(ys(t.v) + 4)}" text-anchor="end">${esc(t.label)}</text>`);
-  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<text x="${r1(xs(t.v))}" y="${H - 8}" text-anchor="middle">${esc(t.label)}</text>`);
-  if (o.y.label) parts.push(`<text x="${M.left}" y="${M.top - 3}" text-anchor="start" class="unit">${esc(o.y.label)}</text>`);
+  for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<text x="${M.left - 8}" y="${r1(ys(t.v) + 4)}" text-anchor="end">${esc(t.label)}</text>`);
+  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<text x="${r1(xs(t.v))}" y="${H - 10}" text-anchor="middle">${esc(t.label)}</text>`);
+  if (o.y.label) parts.push(`<text x="${M.left}" y="${M.top - 6}" text-anchor="start" class="unit">${esc(o.y.label)}</text>`);
   parts.push('</g>');
   parts.push(`<g clip-path="url(#clip${o.id || ''})">`);
-  for (const h of o.hlines || []) parts.push(`<line class="ref" x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(h.y))}" y2="${r1(ys(h.y))}" stroke="${h.color || '#9ca3af'}"${h.dash !== false ? ' stroke-dasharray="4 3"' : ''}/>`);
-  for (const v of o.vlines || []) parts.push(`<line class="ref" y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(v.x))}" x2="${r1(xs(v.x))}" stroke="${v.color || '#9ca3af'}" stroke-dasharray="3 3"/>`);
+  for (const h of o.hlines || []) parts.push(`<line class="ref" x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(h.y))}" y2="${r1(ys(h.y))}" stroke="${h.color || FAINT}"${h.dash !== false ? ' stroke-dasharray="3 4"' : ''}/>`);
+  for (const v of o.vlines || []) parts.push(`<line class="ref" y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(v.x))}" x2="${r1(xs(v.x))}" stroke="${v.color || FAINT}" stroke-dasharray="2 4"/>`);
   (o.series || []).forEach((s, si) => {
     const color = s.color || COLORS[si % COLORS.length];
     if (s.band && s.band.length) {
@@ -2421,7 +2715,7 @@ function lineChart(o) {
     const pts = (s.points || []).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
     for (const run of splitRuns(pts, s.gapX)) {
       if (run.length === 1) {
-        parts.push(`<circle cx="${r1(xs(run[0][0]))}" cy="${r1(ys(run[0][1]))}" r="2.5" fill="${color}"/>`);
+        parts.push(`<circle cx="${r1(xs(run[0][0]))}" cy="${r1(ys(run[0][1]))}" r="2.2" fill="${color}"/>`);
         continue;
       }
       const coords = [];
@@ -2429,7 +2723,7 @@ function lineChart(o) {
         if (s.step && k > 0) coords.push(`${r1(xs(x))},${r1(ys(run[k - 1][1]))}`);
         coords.push(`${r1(xs(x))},${r1(ys(y))}`);
       });
-      parts.push(`<polyline fill="none" stroke="${color}" stroke-width="${s.width ?? 2}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${coords.join(' ')}"/>`);
+      parts.push(`<polyline fill="none" stroke="${color}" stroke-width="${s.width ?? 1.4}" stroke-opacity="${s.opacity ?? 0.9}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${coords.join(' ')}"/>`);
     }
     if (s.dots) for (const [x, y] of pts) parts.push(`<circle cx="${r1(xs(x))}" cy="${r1(ys(y))}" r="${s.dots}" fill="${color}"/>`);
   });
@@ -2438,7 +2732,7 @@ function lineChart(o) {
     if (!Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
     const data = Object.entries(d.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
     parts.push(
-      `<circle class="dot${d.act ? ' clickable' : ''}${d.cls ? ' ' + d.cls : ''}" cx="${r1(xs(d.x))}" cy="${r1(ys(d.y))}" r="${d.r ?? 4}" fill="${d.color || '#111827'}"${d.act ? ` data-act="${d.act}"` : ''}${data}>${d.title ? `<title>${esc(d.title)}</title>` : ''}</circle>`,
+      `<circle class="dot${d.act ? ' clickable' : ''}${d.cls ? ' ' + d.cls : ''}" cx="${r1(xs(d.x))}" cy="${r1(ys(d.y))}" r="${d.r ?? 3.4}" fill="${d.color || INK}" fill-opacity="0.85"${d.act ? ` data-act="${d.act}"` : ''}${data}>${d.title ? `<title>${esc(d.title)}</title>` : ''}</circle>`,
     );
   }
   parts.push('</svg>');
@@ -2446,7 +2740,7 @@ function lineChart(o) {
   // 图例放在 SVG 外面用 HTML 排，标签长短不一时能自动换行
   const items = (o.series || []).map((s, si) => ({ label: s.label, color: s.color || COLORS[si % COLORS.length], dash: s.dash })).filter((s) => s.label);
   const legend = items
-    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="2"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}/></svg>${esc(it.label)}</span>`)
+    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="1.6"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}/></svg>${esc(it.label)}</span>`)
     .join('');
   return `<figure class="chart-wrap"><figcaption class="legend">${legend}</figcaption>${parts.join('')}</figure>`;
 }
@@ -2487,6 +2781,14 @@ function extent(values, pad = 0.05) {
 }
 
 exports.COLORS = COLORS;
+exports.INK = INK;
+exports.LEAF = LEAF;
+exports.MADDER = MADDER;
+exports.GLASS = GLASS;
+exports.OCHRE = OCHRE;
+exports.VIOLET = VIOLET;
+exports.SAGE = SAGE;
+exports.FAINT = FAINT;
 exports.esc = esc;
 exports.niceTicks = niceTicks;
 exports.monthTicks = monthTicks;
@@ -2543,14 +2845,2114 @@ exports.distance = distance;
 exports.effortName = effortName;
 
 };
+// ---- ui/art/kit.js ----
+__defs["ui/art/kit.js"] = function (exports) {
+// 版画元素的公共工具：可复现的随机数、颜色混合、折线/平滑曲线、多边形内排线。
+// 这里的东西都是纯函数，输出数字或 SVG 路径字符串，不带 id，也不引用任何外部资源。
+
+const PAPER = '#fbf8f1';
+const INK = '#4a463c';
+const STEM = '#5b6a4a';
+const LEAF_A = '#8fb07f';
+const LEAF_B = '#6f9a72';
+const LEAF_C = '#a9b872';
+const LEAF_DEEP = '#3f5f4b';
+const RED = '#b0522c';
+const BLUE = '#3a6ea5';
+const GOLD = '#c08a1e';
+const VIOLET = '#6b4f8f';
+const GLASS_A = '#d5e3e5';
+const GLASS_B = '#aec7ce';
+
+/** 一位小数，够用了，也让生成的字符串短一半。 */
+const f = (x) => Math.round(x * 10) / 10;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const rad = (deg) => (deg * Math.PI) / 180;
+
+/** 可复现的伪随机数（mulberry32）。 */
+function rng(seed) {
+  let a = (seed | 0) >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const hex2 = (n) => clamp(Math.round(n), 0, 255).toString(16).padStart(2, '0');
+const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+/** 把 color 以 alpha 的浓度盖在 base 上，得到一个不透明的颜色。 */
+function mix(color, base, alpha) {
+  const c = rgb(color);
+  const b = rgb(base);
+  return '#' + [0, 1, 2].map((k) => hex2(c[k] * alpha + b[k] * (1 - alpha))).join('');
+}
+
+/** 纸上的一层淡彩：不透明，所以前面的东西能挡住后面的，不会透出重影。 */
+const tint = (color, alpha) => mix(color, PAPER, alpha);
+
+/** 折线路径。 */
+function poly(points, close = false) {
+  if (!points.length) return '';
+  return 'M' + points.map((p) => `${f(p[0])} ${f(p[1])}`).join('L') + (close ? 'Z' : '');
+}
+
+/** 平滑曲线：相邻点的中点当锚点，原始点当控制点。首尾两点是尖的。 */
+function smooth(points, close = false) {
+  if (points.length < 3) return poly(points, close);
+  let d = `M${f(points[0][0])} ${f(points[0][1])}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const mx = (points[i][0] + points[i + 1][0]) / 2;
+    const my = (points[i][1] + points[i + 1][1]) / 2;
+    d += `Q${f(points[i][0])} ${f(points[i][1])} ${f(mx)} ${f(my)}`;
+  }
+  const last = points[points.length - 1];
+  return d + `L${f(last[0])} ${f(last[1])}` + (close ? 'Z' : '');
+}
+
+/** 三次贝塞尔上的点和切线角（度）。 */
+function bez(p0, p1, p2, p3, t) {
+  const u = 1 - t;
+  const x = u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0];
+  const y = u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1];
+  const dx = 3 * u * u * (p1[0] - p0[0]) + 6 * u * t * (p2[0] - p1[0]) + 3 * t * t * (p3[0] - p2[0]);
+  const dy = 3 * u * u * (p1[1] - p0[1]) + 6 * u * t * (p2[1] - p1[1]) + 3 * t * t * (p3[1] - p2[1]);
+  return [x, y, (Math.atan2(dy, dx) * 180) / Math.PI];
+}
+
+/**
+ * 多边形内的平行排线：返回若干线段 [[x1, y1], [x2, y2]]。
+ * 每根线和多边形各边求交，交点沿线的方向排序后两两配对，所以凹多边形也对。
+ */
+function hatchSegments(polygon, deg, gap) {
+  const a = rad(deg);
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  const nx = -dy;
+  const ny = dx;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of polygon) {
+    const s = nx * p[0] + ny * p[1];
+    if (s < lo) lo = s;
+    if (s > hi) hi = s;
+  }
+  const out = [];
+  if (!(gap > 0) || !(hi > lo)) return out;
+  for (let c = lo + gap / 2; c < hi; c += gap) {
+    const hits = [];
+    for (let i = 0; i < polygon.length; i++) {
+      const p = polygon[i];
+      const q = polygon[(i + 1) % polygon.length];
+      const sp = nx * p[0] + ny * p[1] - c;
+      const sq = nx * q[0] + ny * q[1] - c;
+      if (sp < 0 !== sq < 0) {
+        const u = sp / (sp - sq);
+        hits.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]);
+      }
+    }
+    hits.sort((m, n) => m[0] * dx + m[1] * dy - (n[0] * dx + n[1] * dy));
+    for (let k = 0; k + 1 < hits.length; k += 2) out.push([hits[k], hits[k + 1]]);
+  }
+  return out;
+}
+
+/** 排线的路径字符串。 */
+function hatch(polygon, deg, gap) {
+  return hatchSegments(polygon, deg, gap)
+    .map(([p, q]) => `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`)
+    .join('');
+}
+
+/** 点是否在多边形内（射线法）。 */
+function inside(pt, polygon) {
+  let c = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (a[1] > pt[1] !== b[1] > pt[1] && pt[0] < ((b[0] - a[0]) * (pt[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+
+/** 闭合的圆滑曲线：每个点都当控制点，曲线过相邻两点的中点。没有尖角，像一笔刷出来的色块。 */
+function blob(points) {
+  const n = points.length;
+  if (n < 3) return poly(points, true);
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const s = mid(points[n - 1], points[0]);
+  let d = `M${f(s[0])} ${f(s[1])}`;
+  for (let i = 0; i < n; i++) {
+    const m = mid(points[i], points[(i + 1) % n]);
+    d += `Q${f(points[i][0])} ${f(points[i][1])} ${f(m[0])} ${f(m[1])}`;
+  }
+  return d + 'Z';
+}
+
+/** 把闭合多边形的每条边按 step 细分。直边的色块要先细分，边缘才抖得起来。 */
+function subdivide(points, step) {
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const q = points[(i + 1) % points.length];
+    const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / step));
+    for (let k = 0; k < n; k++) out.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+  }
+  return out;
+}
+
+/**
+ * 手工上色的一笔淡彩：给出要涂的范围（一圈点），画出来的色块
+ *   · 和墨线套不准（整体偏 dx、dy），边缘是抖的，角是圆的，所以一边溢出、一边留白；
+ *   · 边上有一圈深色，是颜料干的时候积在边缘的那道印子；
+ *   · 颜色不透明（在纸色上调出来的），盖得住后面的东西。
+ * 墨线要画在它上面。
+ */
+function wash(points, color, { dx = 0.6, dy = 0.45, amp = 0.5, pull = 0.03, seed = 1, tone = 0.6, rim = 0.42 } = {}) {
+  const R = rng(seed);
+  let cx = 0;
+  let cy = 0;
+  for (const p of points) {
+    cx += p[0] / points.length;
+    cy += p[1] / points.length;
+  }
+  const pts = points.map((p) => [p[0] + (cx - p[0]) * pull + dx + (R() - 0.5) * 2 * amp, p[1] + (cy - p[1]) * pull + dy + (R() - 0.5) * 2 * amp]);
+  return `<path class="ws" d="${blob(pts)}" fill="${tint(color, tone)}" stroke="${mix(color, INK, 0.35)}" stroke-width=".8" stroke-opacity="${rim}"/>`;
+}
+
+/**
+ * 横着的一笔：排笔蘸了稀颜料从左拖到右。两头收窄，上下缘是抖的，颜色半透明——
+ * 笔和笔压着的地方深一道，那是一层盖一层的效果。
+ * 只能用在后面没有别的东西的地方（天、草地），否则会透出重影；植物和蝴蝶不用它。
+ */
+function daub(x0, x1, y, th, color, { seed = 1, op = 0.3, rim = 0.2 } = {}) {
+  const R = rng(seed);
+  const n = Math.max(4, Math.round((x1 - x0) / 52));
+  const top = [];
+  const bot = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = x0 + (x1 - x0) * t + (i && i < n ? (R() - 0.5) * 16 : 0);
+    const half = (th / 2) * (0.2 + 0.8 * Math.sqrt(Math.sin(Math.PI * t)));
+    const mid = y + (R() - 0.5) * th * 0.16;
+    top.push([x, mid - half * (0.8 + 0.4 * R())]);
+    bot.push([x, mid + half * (0.8 + 0.4 * R())]);
+  }
+  bot.reverse();
+  return `<path class="db" d="${blob([...top, ...bot])}" fill="${color}" fill-opacity="${op.toFixed(2)}" stroke="${mix(color, INK, 0.3)}" stroke-width=".7" stroke-opacity="${rim}"/>`;
+}
+
+/**
+ * 把一堆线段接成尽量长的折线，去掉重复的段和共线的中间点。
+ * 窗棂、拱肋这种网格线，逐段写要两倍的坐标；接起来以后一根檩条只剩首尾两个点。
+ */
+function chain(segs) {
+  const key = (p) => `${f(p[0])},${f(p[1])}`;
+  const uniq = new Map();
+  for (const [p, q] of segs) {
+    const a = key(p);
+    const b = key(q);
+    if (a === b) continue;
+    const k = a < b ? a + ';' + b : b + ';' + a;
+    if (!uniq.has(k)) uniq.set(k, [p, q, a, b]);
+  }
+  const list = [...uniq.values()];
+  const at = new Map();
+  list.forEach((s, i) => {
+    for (const k of [s[2], s[3]]) {
+      if (!at.has(k)) at.set(k, []);
+      at.get(k).push(i);
+    }
+  });
+  const used = new Uint8Array(list.length);
+  const next = (k) => {
+    for (const i of at.get(k)) if (!used[i]) return i;
+    return -1;
+  };
+  let d = '';
+  for (let i = 0; i < list.length; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const line = [list[i][0], list[i][1]];
+    let endK = list[i][3];
+    for (let j = next(endK); j >= 0; j = next(endK)) {
+      used[j] = 1;
+      const fw = list[j][2] === endK;
+      line.push(fw ? list[j][1] : list[j][0]);
+      endK = fw ? list[j][3] : list[j][2];
+    }
+    let startK = list[i][2];
+    for (let j = next(startK); j >= 0; j = next(startK)) {
+      used[j] = 1;
+      const fw = list[j][3] === startK;
+      line.unshift(fw ? list[j][0] : list[j][1]);
+      startK = fw ? list[j][2] : list[j][3];
+    }
+    // 共线的中间点去掉
+    const out = [line[0]];
+    for (let k = 1; k < line.length - 1; k++) {
+      const a = out[out.length - 1];
+      const b = line[k];
+      const c = line[k + 1];
+      const ux = b[0] - a[0];
+      const uy = b[1] - a[1];
+      const vx = c[0] - b[0];
+      const vy = c[1] - b[1];
+      const cr = Math.abs(ux * vy - uy * vx);
+      if (!(cr <= 0.004 * Math.hypot(ux, uy) * Math.hypot(vx, vy) && ux * vx + uy * vy > 0)) out.push(b);
+    }
+    out.push(line[line.length - 1]);
+    d += poly(out);
+  }
+  return d;
+}
+
+/** 把一段 SVG 内容包成独立的图。viewBox 的原点可以是负的（植物的根在原点）。 */
+function svg(cls, box, body, label = '') {
+  return `<svg class="${cls}" viewBox="${box.map(f).join(' ')}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${body}</svg>`;
+}
+
+exports.PAPER = PAPER;
+exports.INK = INK;
+exports.STEM = STEM;
+exports.LEAF_A = LEAF_A;
+exports.LEAF_B = LEAF_B;
+exports.LEAF_C = LEAF_C;
+exports.LEAF_DEEP = LEAF_DEEP;
+exports.RED = RED;
+exports.BLUE = BLUE;
+exports.GOLD = GOLD;
+exports.VIOLET = VIOLET;
+exports.GLASS_A = GLASS_A;
+exports.GLASS_B = GLASS_B;
+exports.f = f;
+exports.clamp = clamp;
+exports.rad = rad;
+exports.rng = rng;
+exports.mix = mix;
+exports.tint = tint;
+exports.poly = poly;
+exports.smooth = smooth;
+exports.bez = bez;
+exports.hatchSegments = hatchSegments;
+exports.hatch = hatch;
+exports.inside = inside;
+exports.blob = blob;
+exports.subdivide = subdivide;
+exports.wash = wash;
+exports.daub = daub;
+exports.chain = chain;
+exports.svg = svg;
+
+};
+// ---- ui/art/plants.js ----
+__defs["ui/art/plants.js"] = function (exports) {
+// 植物：叶、枝、蕨、花。所有“零件”函数画出的东西根都在原点，向上（-y）生长，
+// 这样既能单独成图，也能放进远景里绕着根部摆动。
+//
+// 一片叶子是这样一层层画出来的（模仿手工上色的铜版画）：
+//   1. 纸色的底：不透明，前面的叶子因此能挡住后面的，不会透出重影；
+//   2. 一笔淡彩：和墨线套不准，边缘抖、有积色，齿尖常常留白，凹处常常溢出；
+//   3. 背光半边再罩两层深色，受光面留一块浅斑，叶尖偶尔带一点赭色或红色；
+//   4. 排线、叶脉，最后是墨线轮廓——墨线永远在颜色上面。
+// 叶脉的终点由叶形函数算出来，保证落在轮廓里面；整个过程不用带 id 的裁切或图案。
+
+const { PAPER, INK, STEM, LEAF_A, LEAF_B, LEAF_C, LEAF_DEEP, RED, GOLD, f, clamp, rad, rng, tint, mix, poly, smooth, bez, hatch, wash, svg } = __req("ui/art/kit.js");
+
+/**
+ * 一片叶子的几何。叶基在 (0, -pet)，叶尖在 (curve·L, -pet-L)。
+ *   teeth  每侧锯齿数，0 是全缘      toothH 齿高（相对 W）
+ *   curve  叶尖的侧向偏移（相对 L）  asym   左半边相对右半边的宽度
+ *   shape  叶形指数：小于 1 基部宽（卵形），大于 1 上部宽（倒卵形）
+ */
+function leafGeom({ L, W, teeth = 6, toothH = 0.16, curve = 0, asym = 1, shape = 0.75, pet = 0, veins = 5 }) {
+  const spine = (t) => [curve * L * t * t, -pet - L * t];
+  const env = (t) => Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), shape))), 0.9) * (1 - 0.15 * t);
+  const half = (t, side) => W * env(t) * (side < 0 ? asym : 1);
+  const N = teeth > 0 ? teeth * 4 : 14;
+  const right = [];
+  const left = [];
+  const mid = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const [sx, sy] = spine(t);
+    // 锯齿朝叶尖：沿叶缘慢慢向外，到齿尖突然收回。相位用整数下标算，免得浮点误差在齿根多出一根刺
+    const saw = teeth > 0 ? toothH * W * ((i % 4) / 4) * Math.min(1, t * 5) * Math.min(1, (1 - t) * 3.5) : 0;
+    right.push([sx + half(t, 1) + saw, sy]);
+    left.push([sx - half(t, -1) - saw, sy]);
+    mid.push([sx, sy]);
+  }
+  const outline = [...right, ...left.slice(1, N).reverse()];
+  const list = [];
+  for (let i = 0; i < veins; i++) {
+    const t = 0.12 + (0.62 * i) / Math.max(1, veins - 1);
+    const te = t + 0.17;
+    const a = spine(t);
+    const c = spine(t + 0.06);
+    const e = spine(te);
+    for (const s of [-1, 1]) list.push([a, [c[0] + s * half(t + 0.06, s) * 0.5, c[1]], [e[0] + s * half(te, s) * 0.84, e[1]]]);
+  }
+  return { N, spine, half, right, left, mid, outline, veins: list };
+}
+
+/** 背光的是哪半边：光从左上来，叶子转了 rot 度以后，朝右下的那半边在暗处。 */
+const shadeSide = (rot) => (-Math.cos(rad(rot)) - Math.sin(rad(rot)) > 0 ? -1 : 1);
+
+/** 每片叶的颜色略有出入：有的偏黄，有的偏蓝绿，像一碟颜料蘸了几次。 */
+function vary(color, R) {
+  const k = R();
+  if (k < 0.4) return mix(LEAF_C, color, 0.4 * R());
+  if (k < 0.75) return mix(LEAF_DEEP, color, 0.24 * R());
+  return color;
+}
+
+const veinPath = (list) => list.map(([a, c, e]) => `M${f(a[0])} ${f(a[1])}Q${f(c[0])} ${f(c[1])} ${f(e[0])} ${f(e[1])}`).join('');
+const inkLine = (d, ink) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width=".5" stroke-opacity="${ink}" stroke-linejoin="round"/>`;
+const petiole = (pet, L) => (pet > 0 ? `<path d="M0 0L0 ${f(-pet)}" fill="none" stroke="${STEM}" stroke-width="${f(Math.max(0.5, L * 0.025))}" stroke-linecap="round"/>` : '');
+
+/**
+ * 画一片叶子，返回 SVG 片段（不带外壳）。
+ *   fore   透视：1 是正对画面，越小越朝向观者（变短、变宽）
+ *   tone   淡彩的浓度      shade  背光的半边（-1 左，1 右）
+ *   wash   'tight' 时颜色严丝合缝地填满轮廓（蕨的小羽片用，省笔墨）
+ */
+function leaf(o) {
+  const fore = o.fore ?? 1;
+  const L = o.L * (0.55 + 0.45 * fore);
+  const W = o.W * (1 + 0.3 * (1 - fore));
+  const g = leafGeom({ ...o, L, W });
+  const teeth = o.teeth ?? 6;
+  const toothH = o.toothH ?? 0.16;
+  const s = o.shade ?? -1;
+  const ink = o.ink ?? 0.62;
+  const color = o.color || LEAF_A;
+  const tone = o.tone ?? 0.62;
+  const seed = o.seed ?? Math.round(L * 131 + W * 17 + 7);
+  const R = rng(seed);
+  const edge = s < 0 ? g.left : g.right;
+  const bandAt = (k) => [...g.mid.map((p, i) => [p[0] + s * g.half(i / g.N, s) * k, p[1]]), ...edge.slice().reverse()];
+  const outline = teeth > 0 ? poly(g.outline, true) : smooth(g.right) + smooth(g.left.slice().reverse()).replace(/^M/, 'L') + 'Z';
+  const rib = smooth([[0, 0], ...[0.02, 0.25, 0.5, 0.75, 0.96].map((t) => g.spine(t))]);
+  const detail = o.detail ?? L >= 14;
+
+  let out = petiole(o.pet, L);
+  if (o.wash === 'tight') {
+    out += `<path class="lf" d="${outline}" fill="${tint(color, tone)}"/>`;
+  } else {
+    out += `<path class="lf" d="${outline}" fill="${PAPER}"/>`;
+    // 淡彩涂到齿高的一半：齿尖留白，齿间的凹处溢出一点
+    const bonus = (t) => (teeth > 0 ? 0.45 * toothH * W * Math.min(1, t * 5) * Math.min(1, (1 - t) * 3.5) : 0);
+    const M = 7;
+    const ring = [];
+    for (let i = 0; i <= M; i++) {
+      const t = 0.03 + (0.93 * i) / M;
+      const p = g.spine(t);
+      ring.push([p[0] + g.half(t, 1) * (0.95 + 0.1 * R()) + bonus(t), p[1]]);
+    }
+    for (let i = M; i >= 0; i--) {
+      const t = 0.03 + (0.93 * i) / M;
+      const p = g.spine(t);
+      ring.push([p[0] - g.half(t, -1) * (0.95 + 0.1 * R()) - bonus(t), p[1]]);
+    }
+    out += wash(ring, color, { dx: (R() - 0.5) * L * 0.05, dy: (R() - 0.5) * L * 0.04, amp: L * 0.01, pull: 0, seed: seed + 1, tone });
+  }
+  // 背光半边罩两层，一层宽一层窄，叠出深浅
+  out += `<path d="${poly(bandAt(0.42), true)}" fill="${LEAF_DEEP}" fill-opacity=".15"/>`;
+  if (detail) {
+    out += `<path d="${poly(bandAt(0.7), true)}" fill="${LEAF_DEEP}" fill-opacity=".14"/>`;
+    // 受光面一块没涂匀的浅斑
+    const c = g.spine(0.45);
+    const hx = g.half(0.45, -s);
+    out += `<ellipse cx="${f(c[0] - s * hx * 0.42)}" cy="${f(c[1])}" rx="${f(hx * 0.3)}" ry="${f(L * 0.15)}" fill="${PAPER}" fill-opacity=".22"/>`;
+    // 叶尖带一点赭色或红色
+    if (o.tinge ?? R() < 0.4) {
+      const k = Math.round(g.N * 0.7);
+      out += `<path d="${poly([...g.right.slice(k), ...g.left.slice(k, g.N).reverse()], true)}" fill="${R() < 0.6 ? GOLD : RED}" fill-opacity=".2"/>`;
+    }
+    out += `<path d="${hatch(bandAt(0.42), s < 0 ? 35 : -35, clamp(L / 16, 1.2, 2.4))}" fill="none" stroke="${INK}" stroke-width=".3" stroke-opacity=".4"/>`;
+  }
+  out += `<path d="${rib}${veinPath(g.veins)}" fill="none" stroke="${INK}" stroke-width=".35" stroke-opacity="${f(ink * 0.9)}" stroke-linecap="round"/>`;
+  return out + inkLine(outline, ink);
+}
+
+/* ── 掌状裂叶（醋栗、槭那一类） ──────────────────────────────────── */
+
+const POLAR_FROM = -150;
+const POLAR_STEP = 2.5;
+const POLAR_N = 121;
+const aim = (deg) => [Math.sin(rad(deg)), -Math.cos(rad(deg))];
+
+/**
+ * 掌状裂叶的几何：几枚裂片从叶基向外辐射，叶的外缘是它们的并集。
+ * 并集用极坐标算：从叶基朝每个方向打一条射线，取各裂片上最远的交点。
+ * 这样得到的形状对叶基是“星形”的——同一方向上半径更小的点一定在叶子里面，叶脉就按这个放。
+ */
+function palmateGeom({ L, lobes = 5, pet = 0, seed = 1 }) {
+  const R = rng(seed);
+  const spec = lobes >= 5 ? [[-94, 0.5], [-48, 0.8], [0, 1], [48, 0.8], [94, 0.5]] : [[-54, 0.74], [0, 1], [54, 0.74]];
+  const base = [0, -pet];
+  const shapes = spec.map(([a0, k]) => {
+    const a = a0 + (R() - 0.5) * 8;
+    const len = L * k * (0.94 + 0.12 * R());
+    const g = leafGeom({ L: len, W: len * 0.36, teeth: 0, shape: 0.82, veins: 0 });
+    const ca = Math.cos(rad(a));
+    const sa = Math.sin(rad(a));
+    return { a, pts: g.outline.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca - pet]) };
+  });
+  const raw = [];
+  for (let i = 0; i < POLAR_N; i++) {
+    const d = aim(POLAR_FROM + i * POLAR_STEP);
+    let best = 0;
+    for (const sh of shapes) {
+      for (let j = 0; j < sh.pts.length; j++) {
+        const p = sh.pts[j];
+        const q = sh.pts[(j + 1) % sh.pts.length];
+        const ex = q[0] - p[0];
+        const ey = q[1] - p[1];
+        const den = d[0] * ey - d[1] * ex;
+        if (Math.abs(den) < 1e-12) continue;
+        const wx = p[0] - base[0];
+        const wy = p[1] - base[1];
+        const r = (wx * ey - wy * ex) / den;
+        const u = (wx * d[1] - wy * d[0]) / den;
+        if (r > best && u >= 0 && u <= 1) best = r;
+      }
+    }
+    raw.push(best);
+  }
+  // 叶缘的小圆齿：半径按下标做锯齿状的起伏，只往外加
+  const radius = raw.map((r, i) => r * (1 + 0.05 * ((i % 3) / 3)));
+  const at = (i, k = 1) => {
+    const d = aim(POLAR_FROM + i * POLAR_STEP);
+    return [base[0] + d[0] * radius[i] * k, base[1] + d[1] * radius[i] * k];
+  };
+  const rAt = (deg) => raw[clamp(Math.round((deg - POLAR_FROM) / POLAR_STEP), 0, POLAR_N - 1)];
+  const to = (deg, r) => [base[0] + aim(deg)[0] * r, base[1] + aim(deg)[1] * r];
+  const outline = [base];
+  for (let i = 0; i < POLAR_N; i++) if (radius[i] > 0) outline.push(at(i));
+  const veins = [];
+  for (const sh of shapes) {
+    const ra = rAt(sh.a);
+    veins.push([base, to(sh.a + 2, ra * 0.5), to(sh.a, ra * 0.9)]);
+    for (const [fr, spread] of [[0.34, 17], [0.58, 11]]) {
+      for (const sgn of [-1, 1]) {
+        const m = to(sh.a, ra * fr);
+        const e = to(sh.a + sgn * spread, Math.min(0.8 * rAt(sh.a + sgn * spread), ra * (fr + 0.32)));
+        veins.push([m, [(m[0] + e[0]) / 2, (m[1] + e[1]) / 2], e]);
+      }
+    }
+  }
+  return { base, radius, raw, at, outline, veins };
+}
+
+/** 画一片掌状裂叶。参数和 leaf 类似：L 是中裂片的长度。 */
+function palmate(o) {
+  const L = o.L;
+  const seed = o.seed ?? Math.round(L * 113 + 5);
+  const g = palmateGeom({ L, lobes: o.lobes ?? 5, pet: o.pet ?? 0, seed });
+  const R = rng(seed + 9);
+  const s = o.shade ?? -1;
+  const ink = o.ink ?? 0.62;
+  const color = o.color || LEAF_A;
+  const midI = (POLAR_N - 1) / 2;
+  const span = [];
+  for (let i = s < 0 ? 0 : midI; i <= (s < 0 ? midI : POLAR_N - 1); i++) if (g.radius[i] > 0) span.push(i);
+  const band = [...span.map((i) => g.at(i)), ...span.map((i) => g.at(i, 0.58)).reverse()];
+  const ring = [g.base];
+  for (let i = 0; i < POLAR_N; i += 4) if (g.radius[i] > 0) ring.push(g.at(i, 0.93 + 0.08 * R()));
+  const outline = poly(g.outline, true);
+  let out = petiole(o.pet, L);
+  out += `<path class="lf" d="${outline}" fill="${PAPER}"/>`;
+  out += wash(ring, color, { dx: (R() - 0.5) * L * 0.05, dy: (R() - 0.5) * L * 0.04, amp: L * 0.012, pull: 0, seed: seed + 1, tone: o.tone ?? 0.62 });
+  if (band.length > 4) {
+    out += `<path d="${poly(band, true)}" fill="${LEAF_DEEP}" fill-opacity=".17"/>`;
+    out += `<path d="${hatch(band, s < 0 ? 35 : -35, clamp(L / 14, 1.3, 2.6))}" fill="none" stroke="${INK}" stroke-width=".3" stroke-opacity=".38"/>`;
+  }
+  out += `<path d="${veinPath(g.veins)}" fill="none" stroke="${INK}" stroke-width=".35" stroke-opacity="${f(ink * 0.9)}" stroke-linecap="round"/>`;
+  return out + inkLine(outline, ink);
+}
+
+/* ── 茎、果 ───────────────────────────────────────────────────────── */
+
+/** 由粗到细的茎。 */
+function stem(p0, p1, p2, p3, w0, w1) {
+  const N = 16;
+  const a = [];
+  const b = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const [x, y, ang] = bez(p0, p1, p2, p3, t);
+    const w = (w0 + (w1 - w0) * t) / 2;
+    const nx = Math.cos(rad(ang + 90));
+    const ny = Math.sin(rad(ang + 90));
+    a.push([x + nx * w, y + ny * w]);
+    b.push([x - nx * w, y - ny * w]);
+  }
+  const d = smooth(a) + smooth(b.reverse()).replace(/^M/, 'L') + 'Z';
+  return `<path d="${d}" fill="${tint(STEM, 0.78)}" stroke="${INK}" stroke-width=".4" stroke-opacity=".7" stroke-linejoin="round"/>`;
+}
+
+/** 一颗浆果：纸底、略微套歪的一团果色、右下的暗弧、左上的高光、底下的萼痕，最后是墨圈。 */
+function berry(x, y, r, color = RED) {
+  return (
+    `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${PAPER}"/>` +
+    `<circle cx="${f(x + r * 0.12)}" cy="${f(y + r * 0.1)}" r="${f(r * 0.93)}" fill="${tint(color, 0.84)}" stroke="${mix(color, INK, 0.35)}" stroke-width=".6" stroke-opacity=".5"/>` +
+    `<path d="M${f(x - r * 0.5)} ${f(y + r * 0.45)}A${f(r * 0.72)} ${f(r * 0.72)} 0 0 0 ${f(x + r * 0.62)} ${f(y + r * 0.2)}" fill="none" stroke="${mix(color, INK, 0.45)}" stroke-width=".5" stroke-opacity=".7"/>` +
+    `<circle cx="${f(x - r * 0.32)}" cy="${f(y - r * 0.36)}" r="${f(r * 0.26)}" fill="${PAPER}" fill-opacity=".8"/>` +
+    `<circle cx="${f(x + r * 0.1)}" cy="${f(y + r * 0.86)}" r="${f(Math.max(0.3, r * 0.14))}" fill="${INK}" fill-opacity=".7"/>` +
+    `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="none" stroke="${INK}" stroke-width=".45" stroke-opacity=".8"/>`
+  );
+}
+
+/**
+ * 一串醋栗：从叶腋伸出一小段，然后受重力垂直挂下来；果子互生在果轴两侧，
+ * 靠近基部的大，越往下越小，最末一颗挂在轴的尽头。返回 { markup, berries: [[x, y, r]], axis: [[x, y]] }。
+ */
+function raceme(x, y, dir, u, seed) {
+  const R = rng(seed);
+  const m = 6 + Math.floor(R() * 3);
+  const phase = R() * 3;
+  const axis = [[x, y], [x + dir * u * 3.5, y + u * 1.5]];
+  for (let j = 0; j < m; j++) axis.push([x + dir * u * (5.5 + 0.8 * Math.sin(j * 0.9 + phase)), y + u * (5 + j * 4.4)]);
+  let markup = `<path d="${smooth(axis)}" fill="none" stroke="${STEM}" stroke-width=".55" stroke-linecap="round"/>`;
+  const berries = [];
+  for (let j = m - 1; j >= 0; j--) {
+    const q = axis[j + 2];
+    const last = j === m - 1;
+    const r = Math.max(u * 1.6, u * (3.5 - 0.2 * j) * (0.9 + 0.2 * R()));
+    const bx = last ? q[0] : q[0] + (j % 2 ? 1 : -1) * u * (3.6 - 0.12 * j);
+    const by = last ? q[1] + r : q[1] + u * 1.4;
+    berries.push([bx, by, r]);
+    if (!last) markup += `<path d="M${f(q[0])} ${f(q[1])}L${f(bx)} ${f(by)}" fill="none" stroke="${STEM}" stroke-width=".45"/>`;
+    markup += berry(bx, by, r);
+  }
+  return { markup, berries, axis };
+}
+
+/* ── 枝条 ─────────────────────────────────────────────────────────── */
+
+/**
+ * 一根带叶的枝条，根在原点。返回 { markup, nodes, racemes }（后两个给测试用）。
+ *   h 高度  spread 叶子能伸多宽  leaves 叶片数  lean 向一侧倾斜（-1~1）
+ *   teeth 锯齿数（0 是月桂那样的全缘叶）  palmate 掌状裂叶
+ *   fruit: 'currant' 时从下部的叶腋挂出几串红果
+ */
+function sprigBuild({ seed = 1, h = 100, spread = 90, leaves = 8, lean = 0, teeth = 6, color = LEAF_A, fruit = '', shape = 0.75, palmate: lobed = false } = {}) {
+  const R = rng(seed);
+  const bend = (R() - 0.5) * spread * 0.4 + lean * spread * 0.25;
+  const p0 = [0, 0];
+  const p1 = [-bend * 0.3, -h * 0.38];
+  const p2 = [bend * 0.8, -h * 0.66];
+  const p3 = [bend, -h * 0.9];
+  const maxL = Math.min(h * 0.3, spread * 0.46) * (lobed ? 0.82 : 1);
+  const back = [];
+  const front = [];
+  const nodes = [];
+  const n = Math.max(3, leaves);
+  for (let i = 0; i < n; i++) {
+    const t = (fruit ? 0.3 : 0.12) + ((fruit ? 0.62 : 0.8) * i) / (n - 1);
+    const [x, y, ang] = bez(p0, p1, p2, p3, t);
+    const side = i % 2 ? 1 : -1;
+    const fore = 1 - 0.5 * R() * R();
+    const taper = (0.55 + 0.45 * Math.sin(Math.PI * (0.15 + 0.6 * t))) * (1 - 0.45 * t * t);
+    const L = maxL * taper * (0.85 + 0.3 * R());
+    const rot = ang + 90 - side * (44 + 28 * R());
+    const up = R() < 0.22 ? -0.5 : 1; // 多数叶尖向上翘，少数下垂
+    const tone = 0.5 + 0.18 * fore;
+    const hue = vary(i % 3 === 1 ? LEAF_B : color, R);
+    const width = L * (0.32 + 0.1 * R());
+    const body = lobed
+      ? palmate({ L: L * (0.6 + 0.4 * fore), lobes: L < 15 ? 3 : 5, pet: L * 0.34, color: hue, tone, shade: shadeSide(rot), seed: seed * 31 + i })
+      : leaf({ L, W: width, teeth, toothH: 0.14 + 0.08 * R(), curve: side * up * (0.05 + 0.18 * R()), asym: 0.85 + 0.3 * R(), shape, pet: L * 0.12, color: hue, tone, shade: shadeSide(rot), fore, seed: seed * 31 + i });
+    nodes.push({ x, y, side });
+    (fore < 0.8 ? back : front).push(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(rot)})">${body}</g>`);
+  }
+  const tip = bez(p0, p1, p2, p3, 1);
+  const bud = `<g transform="translate(${f(tip[0])} ${f(tip[1])}) rotate(${f(tip[2] + 90)})">${leaf({ L: maxL * 0.42, W: maxL * 0.1, teeth: teeth ? 4 : 0, curve: 0.1, color: LEAF_A, tone: 0.5, detail: false, veins: 2, seed: seed + 77 })}</g>`;
+
+  // 果串挂在下部的叶腋，画在茎的后面、前排叶子的后面：垂下来的部分露在叶子下方
+  const racemes = [];
+  if (fruit === 'currant') {
+    for (const i of [0, 1, 3]) {
+      if (i >= n - 1) continue;
+      const nd = nodes[i];
+      racemes.push(raceme(nd.x, nd.y, -nd.side, h / 120, seed * 53 + i));
+    }
+  }
+  const markup = back.join('') + racemes.map((r) => r.markup).join('') + stem(p0, p1, p2, p3, Math.max(1.2, h * 0.022), 0.6) + front.join('') + bud;
+  return { markup, nodes, racemes };
+}
+
+const sprigParts = (o) => sprigBuild(o).markup;
+
+/** 蕨的一枚羽叶，根在原点：主轴两侧互生的小羽片，顶端是还没展开的拳卷。 */
+function fernParts({ seed = 7, h = 100, spread = 80, pairs = 12 } = {}) {
+  const R = rng(seed);
+  const sway = (R() - 0.5) * spread * 0.5;
+  const p0 = [0, 0];
+  const p1 = [sway * 0.1, -h * 0.34];
+  const p2 = [sway * 0.6, -h * 0.7];
+  const p3 = [sway, -h * 0.95];
+  const maxL = spread * 0.42;
+  const out = [];
+  for (let i = 0; i < pairs; i++) {
+    for (const side of [-1, 1]) {
+      const t = 0.07 + (0.88 * (i + (side > 0 ? 0.5 : 0))) / pairs;
+      const [x, y, ang] = bez(p0, p1, p2, p3, t);
+      const size = maxL * (t < 0.25 ? 0.62 + 1.5 * t : 1 - (t - 0.25) * 1.12) * (0.92 + 0.16 * R());
+      const rot = ang + 90 - side * (68 - 22 * t + 6 * R());
+      out.push(
+        `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(rot)})">` +
+          leaf({ L: size, W: size * 0.15, teeth: 5, toothH: 0.34, curve: side * 0.16, shape: 0.6, color: vary(i % 3 ? LEAF_B : LEAF_A, R), tone: 0.6, shade: shadeSide(rot), veins: 0, detail: false, wash: 'tight', ink: 0.55, seed: seed * 17 + i * 2 + (side > 0 ? 1 : 0) }) +
+          `</g>`,
+      );
+    }
+  }
+  const tip = bez(p0, p1, p2, p3, 1);
+  const r0 = spread * 0.05;
+  const curl = [];
+  for (let k = 0; k <= 30; k++) {
+    const th = k * 0.45;
+    const r = r0 * (1 - k / 34);
+    curl.push([tip[0] + Math.cos(th) * r - r0, tip[1] - Math.sin(th) * r]);
+  }
+  return stem(p0, p1, p2, p3, Math.max(1.1, h * 0.018), 0.6) + out.join('') + `<path d="${smooth(curl)}" fill="none" stroke="${STEM}" stroke-width=".8" stroke-linecap="round"/>`;
+}
+
+/** 一朵花，根在原点：茎、两片叶、一个花苞、一圈花瓣。 */
+function bloomParts({ seed = 3, h = 100, color = GOLD, petals = 0 } = {}) {
+  const R = rng(seed);
+  const lean = (R() - 0.5) * h * 0.16;
+  const p0 = [0, 0];
+  const p1 = [h * 0.05, -h * 0.24];
+  const p2 = [lean - h * 0.04, -h * 0.46];
+  const p3 = [lean, -h * 0.66];
+  const n = petals || 5 + Math.floor(R() * 3);
+  const PL = h * 0.24;
+  const edge = mix(color, INK, 0.4);
+  const ring = [];
+  for (let i = 0; i < n; i++) {
+    const a = (360 / n) * i + R() * 14 - 7;
+    const L = PL * (0.88 + 0.22 * R());
+    const W = L * (0.34 + 0.08 * R());
+    const g = leafGeom({ L, W, teeth: 0, shape: 1.5, curve: (R() - 0.5) * 0.12, veins: 0 });
+    const d = smooth(g.right) + smooth(g.left.slice().reverse()).replace(/^M/, 'L') + 'Z';
+    const area = [];
+    for (let k = 1; k < g.N; k += 2) area.push(g.right[k]);
+    for (let k = g.N - 1; k > 0; k -= 2) area.push(g.left[k]);
+    ring.push(
+      `<g transform="translate(${f(p3[0])} ${f(p3[1])}) rotate(${f(a)})">` +
+        `<path d="${d}" fill="${PAPER}"/>` +
+        wash(area, color, { dx: (R() - 0.5) * L * 0.07, dy: (R() - 0.5) * L * 0.06, amp: L * 0.012, pull: 0.02, seed: seed * 19 + i, tone: 0.4 + 0.14 * R(), rim: 0.5 }) +
+        // 花瓣基部颜色深一些
+        `<ellipse cx="0" cy="${f(-L * 0.2)}" rx="${f(W * 0.3)}" ry="${f(L * 0.16)}" fill="${color}" fill-opacity=".22"/>` +
+        `<path d="M0 ${f(-L * 0.12)}L0 ${f(-L * 0.8)}M0 ${f(-L * 0.2)}Q${f(W * 0.3)} ${f(-L * 0.5)} ${f(W * 0.42)} ${f(-L * 0.74)}M0 ${f(-L * 0.2)}Q${f(-W * 0.3)} ${f(-L * 0.5)} ${f(-W * 0.42)} ${f(-L * 0.74)}" fill="none" stroke="${edge}" stroke-width=".3" stroke-opacity=".7"/>` +
+        `<path d="${d}" fill="none" stroke="${edge}" stroke-width=".5" stroke-linejoin="round"/>` +
+        `</g>`,
+    );
+  }
+  const r = PL * 0.2;
+  let eye =
+    `<circle cx="${f(p3[0])}" cy="${f(p3[1])}" r="${f(r)}" fill="${PAPER}"/>` +
+    `<circle cx="${f(p3[0] + r * 0.1)}" cy="${f(p3[1] + r * 0.08)}" r="${f(r * 0.94)}" fill="${tint(GOLD, 0.8)}" stroke="${mix(GOLD, INK, 0.35)}" stroke-width=".5" stroke-opacity=".5"/>` +
+    `<circle cx="${f(p3[0])}" cy="${f(p3[1])}" r="${f(r)}" fill="none" stroke="${INK}" stroke-width=".4" stroke-opacity=".7"/>`;
+  for (let k = 0; k < 8; k++) eye += `<circle cx="${f(p3[0] + Math.cos(k * 0.785 + 0.3) * r * 0.58)}" cy="${f(p3[1] + Math.sin(k * 0.785 + 0.3) * r * 0.58)}" r="${f(Math.max(0.3, r * 0.14))}" fill="${INK}" fill-opacity=".6"/>`;
+
+  const a1 = bez(p0, p1, p2, p3, 0.24);
+  const a2 = bez(p0, p1, p2, p3, 0.46);
+  const a3 = bez(p0, p1, p2, p3, 0.62);
+  const leafAt = (p, side, L, sd) =>
+    `<g transform="translate(${f(p[0])} ${f(p[1])}) rotate(${f(p[2] + 90 - side * 56)})">${leaf({ L, W: L * 0.3, teeth: 6, curve: side * 0.14, color: side > 0 ? LEAF_A : LEAF_B, shade: shadeSide(p[2] + 90 - side * 56), pet: L * 0.08, veins: 4, seed: sd })}</g>`;
+  const budRot = a3[2] + 90 + 26;
+  const budStalk = `<path d="M${f(a3[0])} ${f(a3[1])}q${f(h * 0.05)} ${f(-h * 0.02)} ${f(h * 0.085)} ${f(-h * 0.085)}" fill="none" stroke="${STEM}" stroke-width=".7" stroke-linecap="round"/>`;
+  const bud =
+    `<g transform="translate(${f(a3[0] + h * 0.085)} ${f(a3[1] - h * 0.085)}) rotate(${f(budRot)})">` +
+    leaf({ L: h * 0.13, W: h * 0.036, teeth: 0, shape: 0.9, color, tone: 0.5, veins: 0, detail: false, seed: seed + 5 }) +
+    leaf({ L: h * 0.06, W: h * 0.03, teeth: 0, shape: 0.7, color: LEAF_B, tone: 0.66, veins: 0, detail: false, seed: seed + 6 }) +
+    `</g>`;
+  return stem(p0, p1, p2, p3, Math.max(1.1, h * 0.02), 0.7) + leafAt(a1, -1, h * 0.26, seed + 1) + leafAt(a2, 1, h * 0.22, seed + 2) + budStalk + bud + ring.join('') + eye;
+}
+
+/* 单独成图：根在底边正中 */
+
+const sprig = (o = {}) => svg('vignette', [-50, -100, 100, 102], sprigParts({ h: 96, spread: 84, ...o }));
+const fern = (o = {}) => svg('vignette', [-50, -100, 100, 102], fernParts({ h: 96, spread: 76, ...o }));
+const bloom = (o = {}) => svg('vignette', [-50, -100, 100, 102], bloomParts({ h: 96, ...o }));
+
+exports.leafGeom = leafGeom;
+exports.leaf = leaf;
+exports.palmateGeom = palmateGeom;
+exports.palmate = palmate;
+exports.berry = berry;
+exports.raceme = raceme;
+exports.sprigBuild = sprigBuild;
+exports.sprigParts = sprigParts;
+exports.fernParts = fernParts;
+exports.bloomParts = bloomParts;
+exports.sprig = sprig;
+exports.fern = fern;
+exports.bloom = bloom;
+
+};
+// ---- ui/art/cabinet.js ----
+__defs["ui/art/cabinet.js"] = function (exports) {
+// 博物柜里的另外两样：鳞翅目标本和矿物晶体的线描。
+// 晶体是真的三维多面体：旋转、正投影，背面的棱画虚线，朝前的面按受光多少加排线。
+
+const { PAPER, INK, RED, BLUE, GOLD, VIOLET, f, tint, mix, poly, smooth, hatch, rad, svg } = __req("ui/art/kit.js");
+
+/* ── 蝴蝶 ─────────────────────────────────────────────────────────── */
+
+const FORE = [[1.5, -3.5], [10, -12], [22, -19.5], [30, -22], [33.5, -18.5], [31, -9], [26, -2], [14, 0.8], [2, 0.8]];
+const HIND = [[1.5, 0.5], [13, 1.2], [24, 1.5], [28.5, 7.5], [26, 16], [18.5, 22], [10.5, 21], [4.5, 13], [1.5, 6]];
+const toward = (base, p, k) => [base[0] + (p[0] - base[0]) * k, base[1] + (p[1] - base[1]) * k];
+
+const SCHEMES = [
+  { panel: '#cf6a2a', spot: '#f1dba0', eye: BLUE },
+  { panel: BLUE, spot: '#e9eef0', eye: GOLD },
+  { panel: '#d3a21f', spot: '#fbf3d6', eye: RED },
+  { panel: VIOLET, spot: '#f0e1c4', eye: GOLD },
+];
+
+/** 一只翅膀（右侧）：深色的外缘、彩色的内区、放射状翅脉、外缘一排斑点。 */
+function wing(pts, scheme, eyeSpot) {
+  const base = pts[0];
+  const inner = pts.map((p) => toward(base, p, 0.76));
+  let out = `<path d="${smooth(pts, true)}" fill="${tint(INK, 0.82)}" stroke="${INK}" stroke-width=".5" stroke-linejoin="round"/>`;
+  // 彩色的内区是后涂的一笔：略微套歪，边上有积色，靠近翅基处再罩深一层
+  out += `<path d="${smooth(inner, true)}" fill="${tint(scheme.panel, 0.86)}" stroke="${mix(scheme.panel, INK, 0.4)}" stroke-width=".8" stroke-opacity=".5" transform="translate(.5 .4)"/>`;
+  out += `<path d="${smooth(pts.map((p) => toward(base, p, 0.38)), true)}" fill="${mix(scheme.panel, INK, 0.3)}" fill-opacity=".3"/>`;
+  let veins = '';
+  for (let i = 2; i < pts.length - 1; i++) {
+    const e = toward(base, pts[i], 0.93);
+    veins += `M${f(base[0])} ${f(base[1])}L${f(e[0])} ${f(e[1])}`;
+  }
+  out += `<path d="${veins}" fill="none" stroke="${INK}" stroke-width=".3" stroke-opacity=".55"/>`;
+  for (let i = 3; i <= 6; i++) {
+    const a = toward(base, pts[i], 0.88);
+    const b = toward(base, pts[i + 1] || pts[i], 0.88);
+    out += `<circle cx="${f((a[0] + b[0]) / 2)}" cy="${f((a[1] + b[1]) / 2)}" r="1" fill="${scheme.spot}"/>`;
+  }
+  if (eyeSpot) {
+    out +=
+      `<circle cx="17" cy="10.5" r="3.4" fill="${scheme.spot}" stroke="${INK}" stroke-width=".4"/>` +
+      `<circle cx="17" cy="10.5" r="1.9" fill="${tint(scheme.eye, 0.9)}"/>` +
+      `<circle cx="16.4" cy="9.9" r=".6" fill="${PAPER}"/>`;
+  }
+  return out;
+}
+
+/**
+ * 一只展翅的蝴蝶，身体中心在原点，翼展约 67。
+ * 两侧的翅膀各包在 class="flap" 的组里，远景里用它做扇翅的动画。
+ */
+function butterflyParts({ kind = 0 } = {}) {
+  const s = SCHEMES[((kind % SCHEMES.length) + SCHEMES.length) % SCHEMES.length];
+  const side = wing(HIND, s, true) + wing(FORE, s, false);
+  const dark = tint(INK, 0.9);
+  let body =
+    `<ellipse cx="0" cy="7.5" rx="1.7" ry="8.5" fill="${dark}" stroke="${INK}" stroke-width=".4"/>` +
+    `<ellipse cx="0" cy="-3" rx="2.2" ry="4.2" fill="${dark}" stroke="${INK}" stroke-width=".4"/>` +
+    `<circle cx="0" cy="-8.3" r="1.7" fill="${dark}" stroke="${INK}" stroke-width=".4"/>`;
+  let rings = '';
+  for (let k = 0; k < 5; k++) rings += `M-1.5 ${f(2.5 + k * 2.6)}L1.5 ${f(2.5 + k * 2.6)}`;
+  body += `<path d="${rings}" fill="none" stroke="${PAPER}" stroke-width=".35" stroke-opacity=".6"/>`;
+  body +=
+    `<path d="M-.6 -9.6Q-4 -17 -8.5 -20.5M.6 -9.6Q4 -17 8.5 -20.5" fill="none" stroke="${INK}" stroke-width=".45" stroke-linecap="round"/>` +
+    `<circle cx="-8.7" cy="-20.7" r=".9" fill="${INK}"/><circle cx="8.7" cy="-20.7" r=".9" fill="${INK}"/>`;
+  return `<g class="flap">${side}</g><g transform="scale(-1 1)"><g class="flap">${side}</g></g>${body}`;
+}
+
+const butterfly = (o = {}) => svg('vignette', [-50, -100, 100, 102], `<g transform="translate(0 -50) rotate(${f(o.tilt ?? -12)}) scale(1.25)">${butterflyParts(o)}</g>`);
+
+/* ── 晶体 ─────────────────────────────────────────────────────────── */
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const LIGHT = [-0.41, 0.6, 0.69];
+
+function octahedron() {
+  const v = [[1, 0, 0], [-1, 0, 0], [0, 1.35, 0], [0, -1.35, 0], [0, 0, 1], [0, 0, -1]];
+  const faces = [];
+  for (const x of [0, 1]) for (const y of [2, 3]) for (const z of [4, 5]) faces.push([x, y, z]);
+  return { v, faces };
+}
+
+function cube() {
+  const v = [];
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) v.push([x, y, z]);
+  // 下标 = 4·(x>0) + 2·(y>0) + (z>0)
+  const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+  return { v, faces };
+}
+
+/** 石英那样的六方柱加两端的六方锥。 */
+function quartz() {
+  const v = [];
+  const hgt = 1.15;
+  for (const y of [hgt, -hgt]) for (let k = 0; k < 6; k++) v.push([Math.cos(rad(k * 60)), y, Math.sin(rad(k * 60))]);
+  v.push([0, hgt + 0.9, 0], [0, -hgt - 0.9, 0]);
+  const faces = [];
+  for (let k = 0; k < 6; k++) {
+    const n = (k + 1) % 6;
+    faces.push([k, n, 6 + n, 6 + k], [12, k, n], [13, 6 + k, 6 + n]);
+  }
+  return { v, faces };
+}
+
+/** 菱形十二面体（石榴石的晶形）：立方体的 8 个顶点加 6 个轴上的顶点，12 个菱形面。 */
+function rhombic() {
+  const v = [];
+  const faces = [];
+  const at = (p) => v.push(p) - 1;
+  const unit = (i, s) => [0, 1, 2].map((k) => (k === i ? s : 0));
+  for (let i = 0; i < 3; i++) {
+    for (let j = i + 1; j < 3; j++) {
+      const k = 3 - i - j;
+      for (const si of [-1, 1]) {
+        for (const sj of [-1, 1]) {
+          const a = unit(i, 2 * si);
+          const b = unit(j, 2 * sj);
+          const c1 = [0, 0, 0];
+          c1[i] = si;
+          c1[j] = sj;
+          c1[k] = 1;
+          const c2 = [c1[0], c1[1], c1[2]];
+          c2[k] = -1;
+          faces.push([at(a), at(c1), at(b), at(c2)]);
+        }
+      }
+    }
+  }
+  return { v, faces };
+}
+
+const SOLIDS = { octahedron, cube, quartz, rhombic };
+
+/**
+ * 把一个凸多面体画成线描。面的朝向用“法线和面心同侧”来定，不依赖顶点的绕向。
+ * 返回 { markup, front, back }（后两个是面数，测试用）。
+ */
+function solid(name, { yaw = 30, pitch = 20, s = 10, cx = 0, cy = 0 } = {}) {
+  const { v, faces } = SOLIDS[name]();
+  const cyaw = Math.cos(rad(yaw));
+  const syaw = Math.sin(rad(yaw));
+  const cp = Math.cos(rad(pitch));
+  const sp = Math.sin(rad(pitch));
+  const P = v.map(([x, y, z]) => {
+    const x1 = x * cyaw + z * syaw;
+    const z1 = -x * syaw + z * cyaw;
+    return [x1, y * cp - z1 * sp, y * sp + z1 * cp];
+  });
+  const screen = (p) => [cx + p[0] * s, cy - p[1] * s];
+  let back = '';
+  let front = '';
+  let nf = 0;
+  let nb = 0;
+  for (const face of faces) {
+    const pts = face.map((i) => P[i]);
+    let n = cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]));
+    const c = pts.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]);
+    if (dot(n, c) < 0) n = [-n[0], -n[1], -n[2]];
+    const len = Math.hypot(n[0], n[1], n[2]) || 1;
+    const poly2 = pts.map(screen);
+    if (n[2] <= 1e-9) {
+      nb++;
+      back += `<path d="${poly(poly2, true)}" fill="none" stroke="${INK}" stroke-width=".35" stroke-opacity=".5" stroke-dasharray="1.6 1.6"/>`;
+      continue;
+    }
+    nf++;
+    const lit = Math.max(0, dot(n, LIGHT) / len);
+    front += `<path d="${poly(poly2, true)}" fill="${tint(INK, 0.02 + 0.2 * (1 - lit))}" stroke="${INK}" stroke-width=".6" stroke-linejoin="round"/>`;
+    if (lit < 0.62) front += `<path d="${hatch(poly2, 52, 1.3 + 2.8 * lit)}" fill="none" stroke="${INK}" stroke-width=".3" stroke-opacity=".55"/>`;
+  }
+  return { markup: back + front, front: nf, back: nb };
+}
+
+const num = (x, y, n) => `<text x="${f(x)}" y="${f(y)}" font-size="6" font-style="italic" text-anchor="middle" fill="${INK}" fill-opacity=".65">${n}</text>`;
+
+/** 一版晶体：三个晶形，各带一个小编号。原点在底边正中。 */
+function crystalParts({ kind = 0 } = {}) {
+  const sets = [
+    [['quartz', { yaw: 18, pitch: 14, s: 14, cx: -22, cy: -52 }], ['rhombic', { yaw: 28, pitch: 24, s: 8.5, cx: 24, cy: -66 }], ['octahedron', { yaw: 34, pitch: 18, s: 11, cx: 26, cy: -24 }]],
+    [['rhombic', { yaw: 12, pitch: 30, s: 10.5, cx: -22, cy: -66 }], ['cube', { yaw: 32, pitch: 24, s: 10, cx: 24, cy: -62 }], ['quartz', { yaw: 40, pitch: 8, s: 9.5, cx: -18, cy: -22 }], ['octahedron', { yaw: 20, pitch: 22, s: 9, cx: 26, cy: -22 }]],
+  ];
+  const set = sets[((kind % sets.length) + sets.length) % sets.length];
+  return set.map(([name, o], i) => solid(name, o).markup + num(o.cx + (name === 'quartz' ? o.s * 1.5 : o.s * 2.1), o.cy + o.s * 1.2, i + 1)).join('');
+}
+
+const crystal = (o = {}) => svg('vignette', [-50, -100, 100, 102], crystalParts(o));
+
+exports.butterflyParts = butterflyParts;
+exports.butterfly = butterfly;
+exports.solid = solid;
+exports.crystalParts = crystalParts;
+exports.crystal = crystal;
+
+};
+// ---- ui/art/space.js ----
+__defs["ui/art/space.js"] = function (exports) {
+// 透视。卷首图是一台视线水平的相机看到的园子：两点透视，竖直的线画出来仍然竖直
+// （18、19 世纪的建筑版画都这么画），近大远小，地面越远越挤向地平线。
+//
+// 世界坐标：地面 y = 0，x 向右，z 向远处，y 向上，单位大约是米。
+
+/** 光线前进的方向：从左前上方照过来，影子落向右后方。 */
+const SUN = norm([0.62, -0.7, 0.36]);
+
+function norm(v) {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+/** 多边形顶点的平均。 */
+function centroid(pts) {
+  const c = [0, 0, 0];
+  for (const p of pts) for (let k = 0; k < p.length; k++) c[k] += p[k] / pts.length;
+  return pts[0].length === 2 ? [c[0], c[1]] : c;
+}
+
+/** 平面多边形的法向（Newell 法，对凹多边形、重复顶点都稳）。 */
+function normal(pts) {
+  let nx = 0;
+  let ny = 0;
+  let nz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[(i + 1) % pts.length];
+    nx += (p[1] - q[1]) * (p[2] + q[2]);
+    ny += (p[2] - q[2]) * (p[0] + q[0]);
+    nz += (p[0] - q[0]) * (p[1] + q[1]);
+  }
+  return norm([nx, ny, nz]);
+}
+
+/**
+ * 相机：位置 (x, y, z)，朝 +z 看，焦距 focal（像素），主点 (cx, cy)——cy 就是地平线。
+ *   project(p) → [屏幕 x, 屏幕 y, 深度]
+ *   ground(sx, sy) → 屏幕上这一点对应的地面位置（地平线以下才有）
+ *   scale(z) → 深度 z 处一米有几个像素
+ */
+function camera({ x = 0, y = 12, z = 0, focal = 760, cx = 600, cy = 232 } = {}) {
+  const project = (p) => {
+    const Z = p[2] - z;
+    return [cx + (focal * (p[0] - x)) / Z, cy - (focal * (p[1] - y)) / Z, Z];
+  };
+  const ground = (sx, sy) => {
+    const Z = (focal * y) / (sy - cy);
+    return [x + ((sx - cx) * Z) / focal, 0, z + Z];
+  };
+  const scale = (wz) => focal / (wz - z);
+  return { x, y, z, focal, cx, cy, pos: [x, y, z], project, ground, scale };
+}
+
+/** 沿光线把一点投到地面上。 */
+function shadowOf(p, L = SUN) {
+  const t = p[1] / -L[1];
+  return [p[0] + L[0] * t, 0, p[2] + L[2] * t];
+}
+
+/** 平面点集的凸包（单调链）。返回的顶点绕向一致，几块影子合在一条路径里也不会互相抠洞。 */
+function hull(points) {
+  const pts = points.map((p) => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/** 平面多边形的有向面积（屏幕坐标里正负号和绕向对应）。 */
+function area(poly) {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    s += p[0] * q[1] - q[0] * p[1];
+  }
+  return s / 2;
+}
+
+exports.SUN = SUN;
+exports.norm = norm;
+exports.dot = dot;
+exports.sub = sub;
+exports.centroid = centroid;
+exports.normal = normal;
+exports.camera = camera;
+exports.shadowOf = shadowOf;
+exports.hull = hull;
+exports.area = area;
+
+};
+// ---- ui/art/foliage.js ----
+__defs["ui/art/foliage.js"] = function (exports) {
+// 园树：水彩画家画树的办法——不画一片片叶子，而是画一团团叶簇，每团分三层颜色：
+//   暗部（整团）→ 中间色（向受光方向挪一点、缩一点）→ 亮部（再挪、再缩，只在受光的一侧）。
+// 三层都不透明，前面的盖住后面的；最后在背光一侧的边上点几笔墨线的“叶触”。
+// 越远的树颜色越淡、越偏灰蓝（空气透视），细节也越少。影子按太阳方向投到地上，是真正的透视形状。
+
+const { INK, PAPER, LEAF_A, LEAF_B, LEAF_C, LEAF_DEEP, f, rng, mix, blob, poly } = __req("ui/art/kit.js");
+const { SUN, shadowOf, hull } = __req("ui/art/space.js");
+
+/** 远处的空气：越远的东西越接近这个颜色。 */
+const HAZE = '#c6d3d3';
+const haze = (color, far) => mix(HAZE, color, far);
+
+const TRUNK = '#7b6a55';
+/** 屏幕上“朝向光”的方向：光从左上来。 */
+const TL = [-0.62, -0.78];
+
+/** 一团叶簇的轮廓：一圈略有起伏的点，绕向固定（多团合在一条路径里时彼此是并集，不会抠洞）。 */
+function clumpPts(c, R, k, shift) {
+  const m = 8;
+  const ph = R() * 6.28;
+  const sq = c.sq ?? 1;
+  const ox = c.x + TL[0] * shift * c.r;
+  const oy = c.y + TL[1] * shift * c.r * sq;
+  const pts = [];
+  for (let i = 0; i < m; i++) {
+    const a = ph + (6.2832 * i) / m;
+    const rr = c.r * k * (0.86 + 0.2 * R()) * (i % 2 ? 1.06 : 0.94);
+    pts.push([ox + Math.cos(a) * rr, oy + Math.sin(a) * rr * sq]);
+  }
+  // 小叶簇用整数坐标就够了，字符串短一半
+  if (c.r * k < 9) for (const p of pts) {
+    p[0] = Math.round(p[0]);
+    p[1] = Math.round(p[1]);
+  }
+  return pts;
+}
+
+/**
+ * 一组叶簇上色。clumps: [{ x, y, r, sq }]（屏幕坐标），center/size 是整个树冠的中心和大小，
+ * 用来判断哪些叶簇在背光的一面。返回 SVG 片段。
+ */
+function canopy(clumps, { dark, mid, light, center, size, seed = 1, touch = true, ink = 0.42 }) {
+  const R = rng(seed);
+  const side = (c) => ((c.x - center[0]) * TL[0] + (c.y - center[1]) * TL[1]) / (size || 1);
+  let d1 = '';
+  let d2 = '';
+  let d3 = '';
+  let marks = '';
+  for (const c of clumps) d1 += blob(clumpPts(c, R, 1, 0));
+  for (const c of clumps) {
+    const s = side(c);
+    d2 += blob(clumpPts(c, R, s < -0.25 ? 0.62 : 0.8, s < -0.25 ? 0.3 : 0.17));
+  }
+  for (const c of clumps) if (side(c) > -0.15) d3 += blob(clumpPts(c, R, 0.44, 0.38));
+  if (touch) {
+    // 背光一侧的叶触：沿着叶簇右下的边，一串向外鼓的小弧
+    for (const c of clumps) {
+      if (side(c) > 0.35 || c.r < 2.2) continue;
+      const sq = c.sq ?? 1;
+      const a0 = -0.3 + R() * 0.3;
+      const n = 5;
+      let p = [c.x + Math.cos(a0) * c.r * 0.97, c.y + Math.sin(a0) * c.r * 0.97 * sq];
+      marks += `M${f(p[0])} ${f(p[1])}`;
+      for (let i = 1; i <= n; i++) {
+        const a = a0 + (2.6 * i) / n;
+        const am = a - 1.3 / n;
+        const q = [c.x + Math.cos(a) * c.r * 0.97, c.y + Math.sin(a) * c.r * 0.97 * sq];
+        marks += `Q${f(c.x + Math.cos(am) * c.r * 1.12)} ${f(c.y + Math.sin(am) * c.r * 1.12 * sq)} ${f(q[0])} ${f(q[1])}`;
+        p = q;
+      }
+    }
+  }
+  return (
+    `<path d="${d1}" fill="${dark}" stroke="${mix(dark, INK, 0.5)}" stroke-width=".6" stroke-opacity=".3"/>` +
+    `<path d="${d2}" fill="${mid}"/>` +
+    (d3 ? `<path d="${d3}" fill="${light}"/>` : '') +
+    (marks ? `<path d="${marks}" fill="none" stroke="${INK}" stroke-width=".4" stroke-opacity="${ink}" stroke-linecap="round"/>` : '')
+  );
+}
+
+/** 一棵树的配色：基本色、偏黄或偏蓝的变化、远近。 */
+function palette(far, warm = 0) {
+  const base = warm > 0 ? mix(LEAF_C, LEAF_B, warm) : mix(LEAF_DEEP, LEAF_B, -warm);
+  return {
+    dark: haze(mix(LEAF_DEEP, INK, 0.72), far * 0.85),
+    mid: haze(mix(base, LEAF_DEEP, 0.78), far * 0.85),
+    light: haze(mix(mix(LEAF_C, PAPER, 0.8), base, 0.5), far * 0.85),
+  };
+}
+
+/** 树冠的形状（以米计，相对树根）：中心高度、半宽、半高。 */
+const CROWN = {
+  round: { cy: 0.6, rx: 0.34, ry: 0.33 },
+  poplar: { cy: 0.56, rx: 0.11, ry: 0.42 },
+  cedar: { cy: 0.56, rx: 0.42, ry: 0.3 },
+  bush: { cy: 0.45, rx: 0.55, ry: 0.42 },
+};
+
+/**
+ * 一棵树。cam 是相机，(x, z) 是树根在地面上的位置，h 是树高（米）。
+ * kind: round | poplar | cedar | bush；far 0~1 是空气透视的程度；warm 让颜色偏黄（正）或偏蓝绿（负）。
+ * 返回 { markup, shadow（地面上的影子，屏幕坐标的多边形）, depth, base, clumps }。
+ */
+function tree(cam, { x, z, h, kind = 'round', seed = 1, far = 0, warm = 0 }) {
+  const R = rng(seed);
+  const [sx, sy, depth] = cam.project([x, 0, z]);
+  const k = cam.scale(z);
+  const H = h * k;
+  const cr = CROWN[kind];
+  const lean = (R() - 0.5) * 0.08 * H;
+  const cx = sx + lean;
+  const cy = sy - cr.cy * H;
+  const clumps = [];
+  if (kind === 'poplar') {
+    const N = far > 0.5 ? 9 : 14;
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1);
+      const w = Math.pow(Math.sin(Math.PI * (0.12 + 0.84 * t)), 0.8) * cr.rx * H;
+      clumps.push({ x: cx + (R() - 0.5) * w * 1.1, y: sy - (0.17 + 0.78 * t) * H, r: w * (0.7 + 0.35 * R()) + 0.02 * H });
+    }
+  } else if (kind === 'cedar') {
+    // 雪松：一层层平伸、厚实的枝叶，层与层之间露出树干
+    const tiers = 5;
+    for (let i = 0; i < tiers; i++) {
+      const y = sy - (0.26 + 0.15 * i) * H;
+      const W = (0.5 - 0.085 * i) * H * (0.85 + 0.3 * R());
+      const off = (R() - 0.5) * 0.12 * H;
+      const n = 6 + (i < 2 ? 2 : 0);
+      for (let j = 0; j < n; j++) {
+        const t = j / (n - 1) - 0.5;
+        clumps.push({ x: cx + off + t * 2 * W * 0.85 + (R() - 0.5) * 0.04 * H, y: y + (R() - 0.5) * 0.03 * H - Math.cos(t * 3) * 0.02 * H, r: (0.085 + 0.04 * R()) * H * (1 - Math.abs(t) * 0.45), sq: 0.62 });
+      }
+    }
+    clumps.push({ x: cx + (R() - 0.5) * 0.05 * H, y: sy - 0.95 * H, r: 0.06 * H, sq: 0.7 });
+  } else {
+    const N = kind === 'bush' ? 7 : far > 0.5 ? 9 : 16;
+    const rx = cr.rx * H;
+    const ry = cr.ry * H;
+    for (let i = 0; i < N; i++) {
+      const a = R() * 6.2832;
+      const rho = 0.3 + 0.7 * Math.sqrt(R());
+      const r = (kind === 'bush' ? 0.26 : 0.13 + 0.07 * R()) * H;
+      clumps.push({ x: cx + Math.cos(a) * rho * (rx - r * 0.55), y: cy + Math.sin(a) * rho * (ry - r * 0.55), r });
+    }
+    // 顶上补一两团，树冠的轮廓才是鼓起的
+    clumps.push({ x: cx - 0.08 * H, y: cy - ry * 0.7, r: (kind === 'bush' ? 0.24 : 0.14) * H });
+    clumps.sort((p, q) => p.y - q.y);
+  }
+
+  // 树干：下粗上细，向光的左半边浅，右半边深
+  let trunk = '';
+  if (kind !== 'bush') {
+    const top = sy - (kind === 'poplar' ? 0.5 : kind === 'cedar' ? 0.9 : 0.62) * H;
+    const bw = Math.max(0.8, (kind === 'cedar' ? 0.06 : 0.05) * H);
+    const tw = Math.max(0.4, 0.018 * H);
+    const col = haze(TRUNK, far * 0.85);
+    const pts = [[sx - bw, sy], [cx - tw, top], [cx + tw, top], [sx + bw, sy]];
+    trunk = `<path d="${poly(pts, true)}" fill="${mix(col, INK, 0.75)}" stroke="${INK}" stroke-width=".4" stroke-opacity="${f(0.6 * (1 - far))}"/>`;
+    trunk += `<path d="${poly([[sx - bw, sy], [cx - tw, top], [cx - tw * 0.1, top], [sx - bw * 0.15, sy]], true)}" fill="${mix(col, PAPER, 0.7)}"/>`;
+    if (kind === 'cedar') {
+      // 平伸的枝：从树干伸到每一层
+      let limbs = '';
+      for (const c of clumps) if (Math.abs(c.x - cx) > 0.12 * H) limbs += `M${f(cx + lean * ((sy - c.y) / H - 0.5))} ${f(c.y + 0.02 * H)}Q${f((cx + c.x) / 2)} ${f(c.y + 0.03 * H)} ${f(c.x)} ${f(c.y)}`;
+      trunk += `<path d="${limbs}" fill="none" stroke="${mix(col, INK, 0.7)}" stroke-width="${f(Math.max(0.5, tw * 0.9))}" stroke-linecap="round"/>`;
+    }
+  }
+
+  const pal = palette(far, warm);
+  const markup = trunk + canopy(clumps, { ...pal, center: [cx, cy], size: Math.max(cr.rx, cr.ry) * H, seed: seed + 3, touch: far < 0.5, ink: 0.42 * (1 - far) });
+
+  // 地上的影子：把树冠当成一个椭球，取一圈点沿光线投到地面，再取凸包
+  const crown = [];
+  const mx = cr.rx * h;
+  const my = cr.ry * h;
+  const ch = cr.cy * h;
+  for (let i = 0; i < 16; i++) {
+    const a = (6.2832 * i) / 16;
+    crown.push([x + Math.cos(a) * mx, ch, z + Math.sin(a) * mx]);
+  }
+  crown.push([x, ch + my, z], [x, Math.max(0.1, ch - my), z], [x - 0.3, 0, z], [x + 0.3, 0, z]);
+  const flat = hull(crown.map((p) => {
+    const s = shadowOf(p, SUN);
+    return [s[0], s[2]];
+  }));
+  const shadow = flat.map(([gx, gz]) => cam.project([gx, 0, gz]));
+  return { markup, shadow, depth, base: [sx, sy], clumps };
+}
+
+/**
+ * 棕榈（温室里的）：弯弯的干，顶上一蓬垂下来的羽叶。屏幕坐标，根在 (sx, sy)，k 是一米几像素。
+ */
+function palm(sx, sy, k, h, seed, { dark, mid }) {
+  const R = rng(seed);
+  const H = h * k;
+  const lean = (R() - 0.5) * 0.25 * H;
+  const top = [sx + lean, sy - H];
+  const w = Math.max(0.5, 0.35 * k);
+  let fronds = ['', ''];
+  const n = 11;
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI + (Math.PI * (i + 0.5)) / n + (R() - 0.5) * 0.2;
+    const L = (0.34 + 0.14 * R()) * H;
+    const ex = top[0] + Math.cos(a) * L;
+    const ey = top[1] + Math.sin(a) * L * 0.55 + L * 0.42;
+    const c1 = [top[0] + Math.cos(a) * L * 0.55, top[1] + Math.sin(a) * L * 0.75 - L * 0.08];
+    // 一片羽叶：沿着曲线两侧加宽，中间最宽
+    const left = [];
+    const right = [];
+    for (let j = 0; j <= 8; j++) {
+      const t = j / 8;
+      const u = 1 - t;
+      const px = u * u * top[0] + 2 * u * t * c1[0] + t * t * ex;
+      const py = u * u * top[1] + 2 * u * t * c1[1] + t * t * ey;
+      const tx = 2 * u * (c1[0] - top[0]) + 2 * t * (ex - c1[0]);
+      const ty = 2 * u * (c1[1] - top[1]) + 2 * t * (ey - c1[1]);
+      const tl = Math.hypot(tx, ty) || 1;
+      const ww = 0.055 * H * Math.sin(Math.PI * Math.min(1, t * 1.15));
+      left.push([px - (ty / tl) * ww, py + (tx / tl) * ww]);
+      right.push([px + (ty / tl) * ww, py - (tx / tl) * ww]);
+    }
+    fronds[i % 2] += poly([...left, ...right.reverse()], true);
+  }
+  return (
+    `<path d="M${f(sx)} ${f(sy)}Q${f(sx + lean * 0.2)} ${f(sy - H * 0.55)} ${f(top[0])} ${f(top[1])}" fill="none" stroke="${mix(TRUNK, INK, 0.5)}" stroke-width="${f(w)}" stroke-linecap="round"/>` +
+    `<path d="${fronds[0]}" fill="${dark}"/><path d="${fronds[1]}" fill="${mid}"/>`
+  );
+}
+
+exports.HAZE = HAZE;
+exports.haze = haze;
+exports.canopy = canopy;
+exports.palette = palette;
+exports.tree = tree;
+exports.palm = palm;
+
+};
+// ---- ui/art/glasshouse.js ----
+__defs["ui/art/glasshouse.js"] = function (exports) {
+// 铁与玻璃的温室（照着邱园棕榈温室的样子）：高大的中厅，顶上一圈采光亭，两翼低一些，
+// 两翼的外端是半个穹顶，正面伸出一个门廊。
+//
+// 每一部分都是一个凸的立体（石基 + 立墙 + 筒形拱，两头是平的或半穹顶），切成一块块玻璃。
+// 画的时候：
+//   1. 背面的玻璃（离开相机的那些）先画成不透明的室内暗色——它们合起来正好是这一部分的剪影，
+//      能把后面的东西挡干净；
+//   2. 室内的棕榈和灌木，裁在剪影里面；
+//   3. 朝向相机的玻璃半透明地盖上去，每块的颜色看它朝哪儿：朝天的反着天光，朝太阳的亮，立着的透出里面的绿；
+//   4. 窗棂细线，主要的拱肋、檐口、屋脊粗线。
+// 凸立体朝前的面在画面上互不重叠，所以不会有两层玻璃、两层窗棂叠出来的重影。
+// 各部分按离相机的远近从远到近画。
+
+const { INK, PAPER, RED, f, rng, rad, mix, poly, clamp, chain } = __req("ui/art/kit.js");
+const { SUN, normal, dot, sub, centroid, shadowOf, hull } = __req("ui/art/space.js");
+const { canopy, palm } = __req("ui/art/foliage.js");
+
+const GLASS_HI = '#eef3f0';
+const GLASS_LO = '#8eaaae';
+const GLASS_GREEN = '#9db39a';
+const INTERIOR = '#80998e';
+const STONE = '#ddd1b6';
+
+/**
+ * 一段筒形拱的玻璃块，局部坐标 (a, b, v)：a 沿长轴，b 横过去（负的是正面），v 向上。
+ *   a0, a1 拱身的两端；r 半宽；hb 石基高；hw 檐口高；rv 拱的矢高；bay 窗格宽；rows 拱面分几排
+ *   apse0 / apse1 这一头是不是半穹顶（向外再伸出 r）
+ * 返回 [{ kind: 'glass' | 'stone', pts: [[a, b, v]], major: [每条边是不是主要的线] }]
+ */
+function vaultBlock({ a0, a1, r, hb = 0.9, hw, rv, bay = 2.6, rows = 7, apse0 = false, apse1 = false }) {
+  // 正面的半个剖面：从地面沿立墙上到檐口，再沿拱上到屋脊。第三个数标出主要的线（石基顶、檐口、屋脊）
+  const half = [[-r, 0, 1], [-r, hb, 1], [-r, (hb + hw) / 2, 0], [-r, hw, 1]];
+  for (let k = 1; k <= rows; k++) {
+    const phi = (Math.PI / 2) * (k / rows);
+    half.push([-r * Math.cos(phi), hw + rv * Math.sin(phi), k === rows ? 1 : 0]);
+  }
+  const full = half.concat(half.slice(0, -1).reverse().map(([b, v, m]) => [-b, v, m]));
+  const panes = [];
+  const n = Math.max(1, Math.round((a1 - a0) / bay));
+  const A = (i) => a0 + ((a1 - a0) * i) / n;
+  const rib = (i) => (i === 0 || i === n || i % 4 === 0 ? 1 : 0);
+  for (let s = 0; s + 1 < full.length; s++) {
+    const kind = s === 0 || s === full.length - 2 ? 'stone' : 'glass';
+    const p = full[s];
+    const q = full[s + 1];
+    for (let i = 0; i < n; i++) {
+      panes.push({ kind, pts: [[A(i), p[0], p[1]], [A(i + 1), p[0], p[1]], [A(i + 1), q[0], q[1]], [A(i), q[0], q[1]]], major: [p[2], rib(i + 1), q[2], rib(i)] });
+    }
+  }
+  const top = (b) => hw + rv * Math.sqrt(Math.max(0, 1 - (b / r) ** 2));
+  const end = (ae, sgn, apse) => {
+    if (apse) {
+      // 半穹顶：把半个剖面绕着端点的竖轴转半圈
+      const m = 8;
+      const P = (pt, be) => [ae + sgn * -pt[0] * Math.sin(be), pt[0] * Math.cos(be), pt[1]];
+      for (let s = 0; s + 1 < half.length; s++) {
+        const p = half[s];
+        const q = half[s + 1];
+        for (let j = 0; j < m; j++) {
+          const b0 = (Math.PI * j) / m;
+          const b1 = (Math.PI * (j + 1)) / m;
+          panes.push({ kind: s === 0 ? 'stone' : 'glass', pts: [P(p, b0), P(p, b1), P(q, b1), P(q, b0)], major: [p[2], (j + 1) % 2 ? 0 : 1, q[2], j % 2 ? 0 : 1] });
+        }
+      }
+      return;
+    }
+    // 平的山墙：竖着切成一条条，上沿顺着拱
+    const m = Math.max(2, Math.round((2 * r) / bay));
+    const E = (b, v) => [ae, b, v];
+    for (let j = 0; j < m; j++) {
+      const b0 = -r + (2 * r * j) / m;
+      const b1 = -r + (2 * r * (j + 1)) / m;
+      panes.push({ kind: 'stone', pts: [E(b0, 0), E(b1, 0), E(b1, hb), E(b0, hb)], major: [1, 0, 1, 0] });
+      panes.push({ kind: 'glass', pts: [E(b0, hb), E(b1, hb), E(b1, hw), E(b0, hw)], major: [1, 0, 0, 0] });
+      const pts = [E(b0, hw), E(b1, hw)];
+      for (let t = 1; t >= 0; t -= 0.25) pts.push(E(b0 + (b1 - b0) * t, top(b0 + (b1 - b0) * t)));
+      panes.push({ kind: 'glass', pts, major: pts.map((_, e) => (e >= 2 && e <= 5 ? 1 : 0)) });
+    }
+  };
+  end(a0, -1, apse0);
+  end(a1, 1, apse1);
+  return panes;
+}
+
+const seg = (p, q) => `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`;
+
+/** 准备一个部分：算法向（朝外）、是否朝向相机、投影。 */
+function prepare(panes, cam) {
+  const cen = centroid(panes.flatMap((p) => p.pts));
+  for (const p of panes) {
+    let n = normal(p.pts);
+    p.c = centroid(p.pts);
+    if (dot(n, sub(p.c, cen)) < 0) n = [-n[0], -n[1], -n[2]];
+    p.n = n;
+    p.front = Math.hypot(n[0], n[1], n[2]) > 0.5 && dot(n, sub(cam.pos, p.c)) > 1e-6;
+    p.scr = p.pts.map((q) => cam.project(q));
+  }
+  return cen;
+}
+
+/** 一块玻璃的颜色：朝天的反着天光，朝太阳的亮，立着的透出室内的绿；偶尔一块闪亮。 */
+function paneColor(p, R) {
+  const lit = Math.max(0, -dot(p.n, SUN));
+  if (p.kind === 'stone') {
+    const q = Math.round((0.35 + 0.65 * lit) * 5) / 5;
+    return mix(STONE, mix(STONE, INK, 0.7), q);
+  }
+  if (R() < 0.07) return mix(GLASS_HI, PAPER, 0.4);
+  const sky = (p.n[1] + 1) / 2;
+  const v = clamp(0.2 + 0.36 * lit + 0.46 * sky + (R() - 0.5) * 0.26, 0, 1);
+  const q = Math.round(v * 6) / 6;
+  const green = Math.abs(p.n[1]) < 0.35 ? 0.4 : 0.12;
+  return mix(mix(GLASS_HI, GLASS_LO, q), GLASS_GREEN, 1 - green);
+}
+
+/**
+ * 温室。cam 相机；(x, z) 中厅中心在地面的位置；yaw 长轴转过的角度（正的是右端更远）。
+ * 返回 { markup, defs, shadows: [屏幕多边形], parts: [{ name, front, back, panes }], depth }。
+ */
+function glasshouse(cam, { x, z, yaw = 22, seed = 5 }) {
+  const c = Math.cos(rad(yaw));
+  const s = Math.sin(rad(yaw));
+  const W = ([u, w, v]) => [x + u * c - w * s, v, z + u * s + w * c];
+  const hall = { r: 16, hw: 5.8, rv: 15 };
+  const lift = hall.hw + hall.rv * Math.sqrt(1 - (6 / hall.r) ** 2);
+  const spec = {
+    wl: { block: { a0: -60, a1: -21, r: 10, hw: 4.4, rv: 8.6, apse0: true }, place: (p) => W(p), inside: 'shrub', crest: 1 },
+    wr: { block: { a0: 21, a1: 60, r: 10, hw: 4.4, rv: 8.6, apse1: true }, place: (p) => W(p), inside: 'shrub', crest: 1 },
+    hall: { block: { a0: -21, a1: 21, ...hall, bay: 2.8 }, place: (p) => W(p), inside: 'palm', crest: 1, draw: true },
+    lantern: { block: { a0: -10, a1: 10, r: 6, hb: 0.5, hw: 2.4, rv: 4.6, apse0: true, apse1: true, bay: 2.2, rows: 5 }, place: ([a, b, v]) => W([a, b, v + lift]), crest: 1 },
+    porch: { block: { a0: 0, a1: 7, r: 4.2, hw: 3.6, rv: 3.4, bay: 1.8, rows: 5 }, place: ([a, b, v]) => W([b, -15.2 - a, v]) },
+  };
+  const parts = {};
+  for (const [name, sp] of Object.entries(spec)) {
+    // 两套网格：粗的上颜色（块数少），细的画窗棂（只画线，接成长折线）
+    const coarse = vaultBlock({ ...sp.block, bay: (sp.block.bay ?? 2.6) * 2 }).map((p) => ({ ...p, pts: p.pts.map(sp.place) }));
+    const fine = vaultBlock(sp.block).map((p) => ({ ...p, pts: p.pts.map(sp.place) }));
+    parts[name] = { name, sp, panes: coarse, fine, cen: prepare(coarse, cam) };
+    prepare(fine, cam);
+  }
+  const dist = (pt) => Math.hypot(pt.cen[0] - cam.x, pt.cen[2] - cam.z);
+  const [nearW, farW] = dist(parts.wl) < dist(parts.wr) ? [parts.wl, parts.wr] : [parts.wr, parts.wl];
+  const order = [farW, parts.hall, parts.lantern, nearW, parts.porch];
+
+  const R = rng(seed);
+  let markup = '';
+  let defs = '';
+  const shadows = [];
+  for (const part of order) {
+    const { name, sp, panes, fine } = part;
+    const front = panes.filter((p) => p.front);
+    // 凸立体在画面上的剪影就是所有顶点投影的凸包
+    const silhouette = poly(hull(panes.flatMap((p) => p.scr)), true);
+    part.silhouette = silhouette;
+    let o = '';
+    // 1. 室内的暗色，不透明，盖住后面的一切
+    o += `<path d="${silhouette}" fill="${INTERIOR}"/>`;
+    const backRibs = [];
+    for (const p of fine) if (!p.front) p.major.forEach((m, e) => m && backRibs.push([p.scr[e], p.scr[(e + 1) % p.scr.length]]));
+    o += `<path d="${chain(backRibs)}" fill="none" stroke="${INK}" stroke-width=".3" stroke-opacity=".2"/>`;
+    // 2. 室内的植物，裁在剪影里
+    if (sp.inside) {
+      const id = `vz-in-${name}`;
+      defs += `<clipPath id="${id}"><path d="${silhouette}"/></clipPath>`;
+      o += `<g clip-path="url(#${id})">${interior(cam, sp, W, R)}</g>`;
+    }
+    // 3. 朝前的玻璃，按颜色归成几条路径
+    const groups = new Map();
+    for (const p of front) {
+      const col = paneColor(p, R);
+      const key = (p.kind === 'stone' ? 's' : 'g') + col;
+      groups.set(key, (groups.get(key) || '') + poly(p.scr, true));
+    }
+    for (const [key, d] of groups) o += `<path d="${d}" fill="${key.slice(1)}"${key[0] === 'g' ? ' fill-opacity=".66"' : ''}/>`;
+    // 4. 窗棂和主线
+    const bars = [];
+    const major = [];
+    for (const p of fine) {
+      if (!p.front) continue;
+      for (let e = 0; e < p.scr.length; e++) (p.major[e] ? major : bars).push([p.scr[e], p.scr[(e + 1) % p.scr.length]]);
+    }
+    o += `<path d="${chain(bars)}" fill="none" stroke="${INK}" stroke-width=".3" stroke-opacity=".38" stroke-linejoin="round"/>`;
+    o += `<path${sp.draw ? ' class="draw" pathLength="1"' : ''} d="${chain(major)}" fill="none" stroke="${INK}" stroke-width=".75" stroke-opacity=".78" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (sp.crest) o += cresting(cam, sp, part.sp.place);
+    if (name === 'porch') o += door(cam, sp.place);
+    if (name === 'lantern') o += flag(cam, sp);
+    markup += `<g class="gh-${name}">${o}</g>`;
+    // 影子：所有顶点沿光线投到地上，取凸包
+    const flat = hull(panes.flatMap((p) => p.pts.map((q) => {
+      const sh = shadowOf(q, SUN);
+      return [sh[0], sh[2]];
+    })));
+    shadows.push(flat.map(([gx, gz]) => cam.project([gx, 0, gz])));
+  }
+  const parts2 = order.map((p) => ({ name: p.name, panes: p.panes, silhouette: p.silhouette, front: p.panes.filter((q) => q.front).length, back: p.panes.filter((q) => !q.front).length }));
+  return { markup, defs, shadows, parts: parts2, depth: z - cam.z };
+}
+
+/** 屋脊上的铸铁花饰：一排小立柱，顶上一颗圆珠；两头一根尖顶。 */
+function cresting(cam, sp, place) {
+  const { a0, a1, hw, rv } = sp.block;
+  const ridge = hw + rv;
+  let d = '';
+  let balls = '';
+  const n = Math.round((a1 - a0) / 1.4);
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    const p = cam.project(place([a, 0, ridge]));
+    const q = cam.project(place([a, 0, ridge + 0.9]));
+    d += seg(p, q);
+    if (i % 2 === 0) balls += `M${f(q[0] - 0.7)} ${f(q[1])}a.7 .7 0 1 0 1.4 0a.7 .7 0 1 0 -1.4 0`;
+  }
+  // 屋脊上的一道横栏，两头各一根尖顶
+  d += seg(cam.project(place([a0, 0, ridge + 0.45])), cam.project(place([a1, 0, ridge + 0.45])));
+  for (const a of [a0, a1]) d += seg(cam.project(place([a, 0, ridge])), cam.project(place([a, 0, ridge + 2.6])));
+  return `<path d="${d}" fill="none" stroke="${INK}" stroke-width=".45" stroke-opacity=".7"/><path d="${balls}" fill="${INK}" fill-opacity=".6"/>`;
+}
+
+/** 门廊正面的拱门：深色的门洞，扇形的气窗。 */
+function door(cam, place) {
+  const pts = [];
+  const a = 7.02;
+  pts.push([a, -1.5, 0]);
+  for (let k = 0; k <= 10; k++) {
+    const t = Math.PI * (k / 10);
+    pts.push([a, -1.5 * Math.cos(t), 2.9 + 1.5 * Math.sin(t)]);
+  }
+  pts.push([a, 1.5, 0]);
+  const scr = pts.map((p) => cam.project(place(p)));
+  let fan = '';
+  const hub = cam.project(place([a, 0, 2.9]));
+  for (let k = 1; k < 5; k++) {
+    const t = Math.PI * (k / 5);
+    fan += seg(hub, cam.project(place([a, -1.5 * Math.cos(t), 2.9 + 1.5 * Math.sin(t)])));
+  }
+  fan += seg(cam.project(place([a, -1.5, 2.9])), cam.project(place([a, 1.5, 2.9]))) + seg(cam.project(place([a, 0, 0])), hub);
+  return `<path d="${poly(scr, true)}" fill="#56645b" stroke="${INK}" stroke-width=".6"/><path d="${fan}" fill="none" stroke="${GLASS_HI}" stroke-width=".4" stroke-opacity=".8"/>`;
+}
+
+/** 采光亭顶上的旗杆和一面小红旗（旗子在屏幕上画，随风向右飘）。 */
+function flag(cam, sp) {
+  const { hw, rv } = sp.block;
+  const p = cam.project(sp.place([0, 0, hw + rv]));
+  const q = cam.project(sp.place([0, 0, hw + rv + 7]));
+  const k = cam.scale(sp.place([0, 0, 0])[2]);
+  const L = 3.4 * k;
+  const h = 1.3 * k;
+  const d = `M${f(q[0])} ${f(q[1])}C${f(q[0] + L * 0.35)} ${f(q[1] - h * 0.2)} ${f(q[0] + L * 0.65)} ${f(q[1] + h * 0.5)} ${f(q[0] + L)} ${f(q[1] + h * 0.45)}C${f(q[0] + L * 0.6)} ${f(q[1] + h * 0.9)} ${f(q[0] + L * 0.3)} ${f(q[1] + h * 0.6)} ${f(q[0])} ${f(q[1] + h)}Z`;
+  return `<path d="${seg(p, q)}" fill="none" stroke="${INK}" stroke-width=".7"/><path class="v-flag" d="${d}" fill="${mix(RED, PAPER, 0.85)}" stroke="${INK}" stroke-width=".4" stroke-opacity=".8"/>`;
+}
+
+/** 室内的植物：中厅是几株高棕榈和下面的灌丛，两翼是一排灌丛。 */
+function interior(cam, sp, W, R) {
+  const { a0, a1 } = sp.block;
+  const clumps = [];
+  const shrub = (u, w, hgt) => {
+    const g = W([u, w, 0]);
+    const p = cam.project([g[0], hgt * 0.6, g[2]]);
+    const k = cam.scale(g[2]);
+    clumps.push({ x: p[0], y: p[1], r: hgt * 0.42 * k });
+  };
+  for (let u = a0 + 2; u < a1 - 1; u += 3.2 + R() * 1.5) shrub(u, -4 + R() * 6, 2.6 + R() * 2.4);
+  if (sp.block.apse0) for (let k = 0; k < 3; k++) shrub(a0 - 2 - R() * 5, -4 + R() * 8, 2.5 + R() * 2);
+  if (sp.block.apse1) for (let k = 0; k < 3; k++) shrub(a1 + 2 + R() * 5, -4 + R() * 8, 2.5 + R() * 2);
+  let o = '';
+  const pal = { dark: '#4f6a5b', mid: '#6c8a70', light: '#97ad8a' };
+  if (sp.inside === 'palm') {
+    for (const [u, w, h] of [[-14, 2, 13], [-5, -3, 16.5], [5, 4, 14], [13.5, -2, 11]]) {
+      const g = W([u, w, 0]);
+      const b = cam.project(g);
+      o += palm(b[0], b[1], cam.scale(g[2]), h, Math.round(u * 7 + 100), pal);
+    }
+  }
+  const cx = clumps.reduce((s, c) => s + c.x, 0) / (clumps.length || 1);
+  const cy = clumps.reduce((s, c) => s + c.y, 0) / (clumps.length || 1);
+  return o + canopy(clumps, { ...pal, center: [cx, cy - 40], size: 80, seed: Math.round(a0 * 3 + 500), touch: false });
+}
+
+exports.vaultBlock = vaultBlock;
+exports.glasshouse = glasshouse;
+
+};
+// ---- ui/art/figures.js ----
+__defs["ui/art/figures.js"] = function (exports) {
+// 园子里散步的人：撑阳伞的女士（宽裙）、戴高礼帽的先生。只有一二十个像素高，
+// 但有了他们，温室和树才有了尺度，画面也就活了。
+// 图形按分米写（站立点在原点，向上为负），外面用 scale 放到画面上。
+
+const { INK, PAPER, f, rng, mix } = __req("ui/art/kit.js");
+
+const SKIN = '#ecd3b5';
+
+/**
+ * 一个人。sx, sy 是脚底在画面上的位置，k 是一米几像素。
+ *   kind: 'lady' | 'gent'；dress 衣服的颜色；flip 朝左还是朝右；parasol 阳伞的颜色（没有就不撑）
+ */
+function person(sx, sy, k, { kind = 'lady', dress = '#7a5a86', parasol = '', flip = false, seed = 1 } = {}) {
+  const R = rng(seed);
+  const s = k / 10;
+  const w = f(0.42 / s);
+  const lit = mix(dress, PAPER, 0.6);
+  const deep = mix(dress, INK, 0.7);
+  let o = '';
+  if (kind === 'lady') {
+    const hem = 4 + R() * 0.6;
+    o +=
+      `<path d="M-1.1 -9.5C-1.8 -6 -3.1 -2.6 -${hem} 0L${hem} 0C3.1 -2.6 1.8 -6 1.1 -9.5Z" fill="${dress}"/>` +
+      `<path d="M-1.1 -9.5C-1.8 -6 -3.1 -2.6 -${hem} 0L-1 0C-.6 -4 -.4 -7 0 -9.5Z" fill="${lit}"/>` +
+      `<path d="M-${hem} 0L${hem} 0M-2.4 -3.6Q0 -3 2.4 -3.6" fill="none" stroke="${deep}" stroke-width="${w}"/>` +
+      `<path d="M-1.1 -9.5L-1.4 -12.9Q0 -13.7 1.4 -12.9L1.1 -9.5Z" fill="${deep}"/>` +
+      `<path d="M-1.4 -12.7Q-2.3 -11 -1.5 -9.6M1.4 -12.7L2 -11" fill="none" stroke="${deep}" stroke-width="${f(0.7)}" stroke-linecap="round"/>` +
+      `<circle cx="0" cy="-14.3" r="1.05" fill="${SKIN}"/>` +
+      `<path d="M-1.5 -14Q-1.6 -16.2 0 -16.3Q1.7 -16.2 1.5 -13.9Q.8 -15.2 0 -15.3Q-.9 -15.2 -1.5 -14Z" fill="${mix(dress, PAPER, 0.35)}"/>`;
+    if (parasol) {
+      o +=
+        `<path d="M2 -11L3 -18.4" fill="none" stroke="${INK}" stroke-width="${w}"/>` +
+        `<path d="M-2 -18.1Q3 -23 8 -18.1Q6.8 -18.8 5.5 -18.1Q4.2 -18.8 3 -18.1Q1.7 -18.8 .5 -18.1Q-.7 -18.8 -2 -18.1Z" fill="${parasol}" stroke="${mix(parasol, INK, 0.5)}" stroke-width="${w}"/>`;
+    }
+  } else {
+    o +=
+      `<path d="M-.95 0L-.75 -8.4L-.05 -8.4L-.15 0ZM.15 0L.05 -8.4L.75 -8.4L.95 0Z" fill="#6f6b62"/>` +
+      `<path d="M-1.6 -14.4L-1.95 -7L1.95 -7L1.6 -14.4Q0 -15.2 -1.6 -14.4Z" fill="${dress}"/>` +
+      `<path d="M-1.6 -14.4L-1.95 -7L-.6 -7L-.3 -14.8Z" fill="${lit}"/>` +
+      `<circle cx="0" cy="-15.8" r="1" fill="${SKIN}"/>` +
+      `<path d="M-.8 -16.4L-.8 -19.2L.8 -19.2L.8 -16.4ZM-1.4 -16.4L1.4 -16.4" fill="${INK}" stroke="${INK}" stroke-width="${w}"/>` +
+      `<path d="M1.8 -9.4L2.6 0" fill="none" stroke="${INK}" stroke-width="${w}"/>`;
+  }
+  // 外轮廓的墨线淡淡描一遍，人就从草地上立起来了
+  const edge = kind === 'lady' ? `M-${4} 0C-3.1 -2.6 -1.8 -6 -1.1 -9.5L-1.4 -12.9M4 0C3.1 -2.6 1.8 -6 1.1 -9.5L1.4 -12.9` : 'M-1.95 -7L-1.6 -14.4M1.95 -7L1.6 -14.4';
+  o += `<path d="${edge}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-opacity=".7"/>`;
+  return `<g transform="translate(${f(sx)} ${f(sy)}) scale(${(flip ? -s : s).toFixed(3)} ${s.toFixed(3)})">${o}</g>`;
+}
+
+exports.person = person;
+
+};
+// ---- ui/art/scene.js ----
+__defs["ui/art/scene.js"] = function (exports) {
+// 卷首远景：一座铁与玻璃的温室立在园子里，从左前方的一个高处看过去。
+//
+// 这一版照着 19 世纪的园林版画来画，而不是图案：
+//   · 两点透视：温室是真的立体，近端大、远端小，地面、小径、花坛都按透视收向地平线；
+//   · 空气透视：越远越淡、越偏灰蓝，远山几乎和天色化在一起，远处的树只剩剪影；
+//   · 光从左前上方来：每团树叶左上亮、右下暗，影子按太阳方向真的投到地上；
+//   · 天是一层由深到浅、到地平线泛暖的渲染，云近大远小、上亮下灰，不画太阳的圆盘和光芒；
+//   · 小径上有散步的人，给出尺度；右边一棵近树压住画面的边，把人的眼睛引进园子。
+// 前景两角的植物标本和蝴蝶是画框外的装饰，不在这个空间里。
+//
+// 遮挡靠画的先后：先天、远山、远林，再画地面上平铺的东西（草地、小径、花坛、影子），
+// 然后是温室后面的树、温室、温室前面的东西（从远到近）。所有不透明，所以不会透出重影；
+// 半透明的只有天上的笔触和云、地上的影子、温室的玻璃（玻璃后面是它自己的室内）。
+// 这张图在页面上只出现一次，所以可以用带 id 的渐变和裁切，id 都以 vz- 开头。
+
+const { PAPER, INK, LEAF_B, LEAF_C, RED, BLUE, GOLD, VIOLET, f, rng, mix, poly, blob, daub, svg } = __req("ui/art/kit.js");
+const { camera, SUN, shadowOf, hull } = __req("ui/art/space.js");
+const { glasshouse } = __req("ui/art/glasshouse.js");
+const { tree, canopy, palette } = __req("ui/art/foliage.js");
+const { person } = __req("ui/art/figures.js");
+const { sprigParts, fernParts, bloomParts } = __req("ui/art/plants.js");
+const { butterflyParts } = __req("ui/art/cabinet.js");
+
+const W = 1200;
+const H = 400;
+const IN = [13, 13, W - 13, H - 13];
+
+/** 场景的布置（世界坐标，米）。导出给测试用。 */
+function layout() {
+  const cam = camera({ x: 0, y: 11, z: 0, focal: 780, cx: 600, cy: 236 });
+  const house = { x: 30, z: 150, yaw: 22 };
+  const c = Math.cos((house.yaw * Math.PI) / 180);
+  const s = Math.sin((house.yaw * Math.PI) / 180);
+  /** 温室的局部坐标（u 沿长轴，w 负的是正面）→ 世界坐标 */
+  const local = (u, w) => [house.x + u * c - w * s, 0, house.z + u * s + w * c];
+  // 门廊前的主路：先直着出来，过了横路以后向左前方拐出画面
+  const walk = [local(0, -22.2), local(0, -38), local(-20, -60), local(-70, -95)];
+  // 天竺葵的猩红配奶白；天芥菜的紫配蒲包花的黄
+  const beds = [{ at: local(17, -45), r: 5.5, ring: ['#c4503c', '#efe4c4'] }, { at: local(-27, -43), r: 4.6, ring: ['#7d5b98', '#dcaa40'] }];
+  const behind = [[-46, 32, 21, 'round', 0.35], [-30, 40, 27, 'poplar', 0.4], [-8, 36, 24, 'round', 0.4], [34, 34, 22, 'round', 0.45], [72, 26, 19, 'round', 0.5], [88, 14, 26, 'poplar', 0.5]].map(([u, w, h, kind, far], i) => ({ at: local(u, w), h, kind, far, seed: 300 + i * 7, warm: i % 2 ? 0.4 : -0.3 }));
+  const front = [
+    { at: [-58, 0, 108], h: 21, kind: 'cedar', far: 0.12, seed: 41, warm: -0.6 },
+    { at: [-96, 0, 150], h: 17, kind: 'round', far: 0.3, seed: 43, warm: 0.5 },
+    { at: [-122, 0, 128], h: 23, kind: 'poplar', far: 0.25, seed: 47, warm: 0 },
+    { at: [44, 0, 62], h: 25, kind: 'round', far: 0, seed: 53, warm: 0.15 },
+    ...[[-50, -14], [-36, -14], [30, -14], [47, -14]].map(([u, w], i) => ({ at: local(u, w), h: 3.2, kind: 'bush', far: 0.15, seed: 61 + i, warm: i % 2 ? 0.5 : -0.2 })),
+  ];
+  const people = [
+    { at: bezier(walk, 0.5), dx: -0.7, kind: 'lady', dress: mix(VIOLET, PAPER, 0.8), parasol: mix(RED, PAPER, 0.45), seed: 1 },
+    { at: bezier(walk, 0.5), dx: 0.8, kind: 'gent', dress: '#3f4954', flip: true, seed: 2 },
+    { at: local(-52, -30), dx: 0, kind: 'lady', dress: mix(BLUE, PAPER, 0.7), parasol: '#f3ead2', flip: true, seed: 3 },
+    { at: local(46, -31), dx: 0, kind: 'gent', dress: '#5a4a3c', seed: 4 },
+    { at: bezier(walk, 0.82), dx: 0.5, kind: 'lady', dress: mix(RED, PAPER, 0.75), parasol: '', seed: 5 },
+  ];
+  return { cam, house, local, walk, beds, behind, front, people };
+}
+
+function bezier([p0, p1, p2, p3], t) {
+  const u = 1 - t;
+  const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+  return [0, 1, 2].map((i) => k[0] * p0[i] + k[1] * p1[i] + k[2] * p2[i] + k[3] * p3[i]);
+}
+
+/** 地面上一条有宽度的带子（小径），中心线是世界坐标的折线。返回屏幕上的左右两边。 */
+function ribbon(cam, centre, width) {
+  const left = [];
+  const right = [];
+  for (let i = 0; i < centre.length; i++) {
+    const a = centre[Math.max(0, i - 1)];
+    const b = centre[Math.min(centre.length - 1, i + 1)];
+    const tx = b[0] - a[0];
+    const tz = b[2] - a[2];
+    const l = Math.hypot(tx, tz) || 1;
+    const nx = -tz / l;
+    const nz = tx / l;
+    const p = centre[i];
+    left.push(cam.project([p[0] + (nx * width) / 2, 0, p[2] + (nz * width) / 2]));
+    right.push(cam.project([p[0] - (nx * width) / 2, 0, p[2] - (nz * width) / 2]));
+  }
+  return { left, right };
+}
+
+/** 天：由深到浅的渲染、左上的一片亮光、排笔的笔触、近大远小的云、几只飞鸟。 */
+function sky(R) {
+  let o = `<rect x="${IN[0]}" y="${IN[1]}" width="${IN[2] - IN[0]}" height="${236 - IN[1] + 2}" fill="url(#vz-sky)"/>`;
+  o += `<ellipse cx="300" cy="150" rx="340" ry="170" fill="url(#vz-glow)"/>`;
+  // 上半天的几笔排笔：只在上面，越往下越淡
+  for (let r = 0; r < 5; r++) {
+    const y = 30 + r * 26 + (R() - 0.5) * 8;
+    let x = 14 + R() * 60;
+    while (x < W - 120) {
+      const x1 = Math.min(W - 16, x + 300 + R() * 420);
+      if (!(x < 520 && y > 90)) o += daub(x, x1, y, 22 + R() * 12, '#7f9fb6', { seed: 900 + r * 17 + Math.round(x), op: 0.16 - r * 0.025, rim: 0.06 });
+      x = x1 + 30 + R() * 140;
+    }
+  }
+  // 云（x、云底、宽、高）：上层大而高，越近地平线越小、越扁，排得也越密
+  const clouds = [
+    [760, 112, 250, 64, 0],
+    [1030, 86, 160, 40, -14],
+    [500, 78, 160, 34, -27],
+    [215, 194, 140, 19, -8],
+    [900, 186, 180, 21, -20],
+    [430, 209, 110, 11, -3],
+    [1100, 206, 100, 10, -11],
+    [690, 217, 150, 8, -31],
+    [80, 214, 90, 8, -17],
+  ];
+  for (const [x, y, w, h, delay] of clouds) o += cloud(x, y, w, h, R, delay);
+  // 远处的几只鸟
+  let birds = '';
+  for (const [bx, by, bs] of [[392, 118, 3.2], [408, 109, 2.6], [380, 104, 2.2], [1106, 140, 2], [1118, 134, 1.6]]) {
+    birds += `M${f(bx - bs)} ${f(by - bs * 0.3)}Q${f(bx - bs * 0.5)} ${f(by - bs * 0.8)} ${f(bx)} ${f(by)}Q${f(bx + bs * 0.5)} ${f(by - bs * 0.8)} ${f(bx + bs)} ${f(by - bs * 0.3)}`;
+  }
+  o += `<path d="${birds}" fill="none" stroke="${INK}" stroke-width=".55" stroke-opacity=".6" stroke-linecap="round"/>`;
+  // 铜版的天空排线：很淡，只在上半天
+  let lines = '';
+  for (let i = 0; i < 16; i++) lines += `M${IN[0]} ${f(20 + i * 5.2)}H${IN[2]}`;
+  o += `<path d="${lines}" fill="none" stroke="${INK}" stroke-width=".35" stroke-opacity=".07"/>`;
+  return o;
+}
+
+/**
+ * 一朵积云：底是平的（云底那一层的高度一样），上面一团团鼓起来。
+ * 先铺一层灰蓝（整朵云），再在上半部向光的一侧盖一层白——不画圆，每一团都是抖过的。
+ * y 是云底，w 宽，h 高。
+ */
+function cloud(x, y, w, h, R, delay) {
+  // 低处的云远，只剩扁扁的几抹；高处的近，一团团鼓起来，团与团大面积重叠成一整块
+  const low = h < 15;
+  const sq = low ? 0.42 : 0.92;
+  const puffs = [];
+  const n = low ? 3 + Math.round(R() * 2) : Math.max(4, Math.round(w / (h * 0.75)));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const dome = Math.sin(Math.PI * t);
+    const r = (low ? w / n : h) * (low ? 0.75 + 0.3 * R() : 0.4 + 0.36 * dome) * (0.85 + 0.3 * R());
+    puffs.push([x - w / 2 + w * t + ((R() - 0.5) * w) / n / 2, y - r * sq * 0.6 - (low ? 0 : dome * h * 0.18 * R()), r]);
+  }
+  if (!low) for (let i = 0; i < 2; i++) puffs.push([x - w * 0.2 + w * 0.4 * R(), y - h * (0.62 + 0.2 * R()), h * (0.3 + 0.12 * R())]);
+  const mass = (dx, dy) =>
+    puffs
+      .map(([cx, cy, r]) => {
+        const pts = [];
+        const ph = R() * 6.28;
+        for (let i = 0; i < 9; i++) {
+          const a = ph + (6.2832 * i) / 9;
+          const rr = r * (0.92 + 0.14 * R());
+          // 云底压平
+          pts.push([cx + dx + Math.cos(a) * rr, Math.min(y + dy + h * 0.03, cy + dy + Math.sin(a) * rr * sq)]);
+        }
+        return blob(pts);
+      })
+      .join('');
+  // 整块白往左上挪一点：灰只露在背光的下沿和右边
+  return (
+    `<g class="v-cloud" style="animation-delay:${delay}s">` +
+    `<path d="${mass(0, 0)}" fill="#a9b6bf" fill-opacity="${low ? '.35' : '.5'}"/>` +
+    `<path d="${mass(-h * 0.1, -h * (low ? 0.22 : 0.16))}" fill="#fdfaf3" fill-opacity="${low ? '.75' : '.9'}"/>` +
+    `</g>`
+  );
+}
+
+/** 远山：两层，几乎化在天色里。 */
+function hills(R) {
+  let o = '';
+  for (const [base, amp, ph, color, op] of [[226, 22, 0.6, '#b9c8cb', 1], [233, 12, 2.2, '#aebfba', 1]]) {
+    const pts = [];
+    for (let i = 0; i <= 40; i++) {
+      const x = IN[0] + ((IN[2] - IN[0]) * i) / 40;
+      pts.push([x, base - amp * (0.5 + 0.5 * Math.sin(x * 0.006 + ph)) - amp * 0.35 * Math.sin(x * 0.019 + ph * 3) - R() * 1.5]);
+    }
+    o += `<path d="${poly(pts)}L${IN[2]} 238L${IN[0]} 238Z" fill="${color}" fill-opacity="${op}" stroke="${mix(color, INK, 0.7)}" stroke-width=".5" stroke-opacity=".25"/>`;
+  }
+  return o;
+}
+
+/** 地平线上的远林：一长串只剩剪影的树冠。 */
+function belt(cam, R) {
+  const clumps = [];
+  for (let x = -300; x < 560; x += 6 + R() * 6) {
+    const z = 420 + R() * 160;
+    const p = cam.project([x, 0, z]);
+    const k = cam.scale(z);
+    const h = (11 + R() * 9) * (R() < 0.12 ? 1.5 : 1);
+    const tall = h > 17;
+    clumps.push({ x: p[0], y: p[1] - h * k * (tall ? 0.55 : 0.48), r: h * k * (tall ? 0.26 : 0.4), sq: tall ? 1.6 : 0.85 });
+  }
+  const pal = palette(0.82, 0);
+  return canopy(clumps, { ...pal, center: [600, 200], size: 400, seed: 77, touch: false });
+}
+
+/** 草地：从地平线到近处由灰绿到黄绿；按透视排的几行笔触，近疏远密的淡排线。 */
+function lawn(cam, R) {
+  let o = `<rect x="${IN[0]}" y="234" width="${IN[2] - IN[0]}" height="${IN[3] - 234}" fill="url(#vz-lawn)"/>`;
+  for (let z = 300; z > 50; z /= 1.16) {
+    const y = cam.project([0, 0, z])[1];
+    const th = Math.max(2, cam.scale(z) * 2.2);
+    if (y + th / 2 > IN[3] - 2) break;
+    let x = IN[0] + R() * 80;
+    while (x < IN[2] - 40) {
+      const x1 = Math.min(IN[2], x + 120 + R() * 320);
+      o += daub(x, x1, y, th, R() < 0.5 ? LEAF_B : LEAF_C, { seed: Math.round(z * 13 + x), op: 0.1 + 0.08 * R(), rim: 0.06 });
+      x = x1 + 20 + R() * 160;
+    }
+  }
+  let lines = '';
+  for (let z = 400; z > 52; z /= 1.07) {
+    const y = cam.project([0, 0, z])[1];
+    let x = IN[0] + R() * 40;
+    while (x < IN[2]) {
+      const len = 30 + R() * 160;
+      lines += `M${f(x)} ${f(y)}H${f(Math.min(IN[2], x + len))}`;
+      x += len + 10 + R() * 70;
+    }
+  }
+  o += `<path d="${lines}" fill="none" stroke="${INK}" stroke-width=".35" stroke-opacity=".1"/>`;
+  return o;
+}
+
+/** 砾石路：一条带子，铺色、几笔深浅、两边的墨线和草边。 */
+function path(cam, centre, width, seed) {
+  const R = rng(seed);
+  const { left, right } = ribbon(cam, centre, width);
+  const d = poly([...left, ...right.slice().reverse()], true);
+  let o = `<path d="${d}" fill="#e9dcb9"/>`;
+  // 车辙一样的两道浅色和几笔深色，顺着路走
+  const mid = (t) => left.map((p, i) => [p[0] + (right[i][0] - p[0]) * t, p[1] + (right[i][1] - p[1]) * t]);
+  o += `<path d="${poly(mid(0.3))}${poly(mid(0.68))}" fill="none" stroke="#d6c294" stroke-width="1.2" stroke-opacity=".5" stroke-linecap="round"/>`;
+  o += `<path d="${poly(left)}${poly(right)}" fill="none" stroke="${INK}" stroke-width=".5" stroke-opacity=".55"/>`;
+  // 草边：路边上一排短短的草
+  let tufts = '';
+  for (const edge of [left, right]) {
+    for (let i = 0; i + 1 < edge.length; i++) {
+      const [x0, y0] = edge[i];
+      const [x1, y1] = edge[i + 1];
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const k = Math.max(0.6, (y0 - 236) / 22);
+      for (let t = 0; t < len; t += 3 + R() * 4) {
+        const x = x0 + ((x1 - x0) * t) / len;
+        const y = y0 + ((y1 - y0) * t) / len;
+        tufts += `M${f(x)} ${f(y)}l${f((R() - 0.5) * k)} ${f(-k * (0.8 + R()))}`;
+      }
+    }
+  }
+  o += `<path d="${tufts}" fill="none" stroke="${mix(LEAF_B, INK, 0.6)}" stroke-width=".45" stroke-opacity=".7"/>`;
+  return o;
+}
+
+/**
+ * 圆花坛（维多利亚式的毯式花坛）：中间微微隆起的一丘深绿，黄杨的矮边，
+ * 中间一种花、外圈一种花，花一粒粒按透视排开，向光的一侧点一点亮。
+ */
+function bed(cam, { at, r, ring }, seed) {
+  const R = rng(seed);
+  const ellipse = (rad, v) => {
+    const pts = [];
+    for (let i = 0; i < 36; i++) {
+      const a = (Math.PI * 2 * i) / 36;
+      pts.push(cam.project([at[0] + Math.cos(a) * rad, v, at[2] + Math.sin(a) * rad]));
+    }
+    return pts;
+  };
+  const leaf = mix(LEAF_B, INK, 0.62);
+  let o =
+    `<path d="${poly(ellipse(r, 0), true)}" fill="${leaf}" stroke="${mix(LEAF_B, INK, 0.4)}" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<path d="${poly(ellipse(r * 0.72, 0.35), true)}" fill="${mix(LEAF_B, INK, 0.75)}"/>`;
+  const dots = [];
+  for (let i = 0; i < 110; i++) {
+    const a = R() * Math.PI * 2;
+    const rr = r * Math.sqrt(R()) * 0.9;
+    const p = [at[0] + Math.cos(a) * rr, 0.35 * (1 - (rr / r) ** 2) + 0.2, at[2] + Math.sin(a) * rr];
+    const q = cam.project(p);
+    dots.push({ q, c: rr > r * 0.6 ? ring[1] : ring[0], s: cam.scale(p[2]) * 0.38 });
+  }
+  dots.sort((a, b) => b.q[2] - a.q[2]);
+  // 一朵花是一个零长度、圆头的笔画；按颜色和粗细归成几条路径。受光的那些再点一粒浅的
+  const by = new Map();
+  const add = (c, w, d) => {
+    const key = c + '|' + f(Math.max(0.9, w));
+    by.set(key, (by.get(key) || '') + d);
+  };
+  for (const { q, c, s } of dots) {
+    add(c, s, `M${f(q[0])} ${f(q[1])}h.1`);
+    if (R() < 0.45) add(mix(c, PAPER, 0.45), s * 0.5, `M${f(q[0] - s * 0.2)} ${f(q[1] - s * 0.22)}h.1`);
+  }
+  for (const [key, d] of by) {
+    const [c, w] = key.split('|');
+    o += `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  }
+  return o;
+}
+
+/** 草地上几片云影：很大、很淡，让草地有明有暗。 */
+function cloudShadows(cam) {
+  let o = '';
+  for (const [x, z, rx, rz] of [[-60, 210, 70, 30], [120, 300, 110, 50], [-10, 95, 26, 9]]) {
+    const pts = [];
+    for (let i = 0; i < 14; i++) {
+      const a = (Math.PI * 2 * i) / 14;
+      pts.push(cam.project([x + Math.cos(a) * rx * (0.85 + 0.3 * Math.sin(i * 2.3)), 0, z + Math.sin(a) * rz]));
+    }
+    o += blob(pts);
+  }
+  return `<path d="${o}" fill="${mix(LEAF_B, INK, 0.7)}" fill-opacity=".12"/>`;
+}
+
+/** 近处的草：画面下沿一丛丛草叶，越往下越高。 */
+function grass(R) {
+  let d = '';
+  for (let i = 0; i < 140; i++) {
+    const x = IN[0] + R() * (IN[2] - IN[0]);
+    const y = 352 + Math.pow(R(), 0.7) * 34;
+    const k = (y - 340) / 16;
+    for (let j = 0; j < 3; j++) d += `M${f(x + j * 1.3)} ${f(y)}q${f((R() - 0.3) * 2 * k)} ${f(-2.5 * k)} ${f((R() - 0.2) * 3 * k)} ${f(-(3 + 3 * R()) * k)}`;
+  }
+  return `<path d="${d}" fill="none" stroke="${mix(LEAF_B, INK, 0.55)}" stroke-width=".5" stroke-opacity=".6" stroke-linecap="round"/>`;
+}
+
+const planted = (x, y, rot, delay, parts) => `<g transform="translate(${x} ${y}) rotate(${rot})"><g class="sway" style="animation-delay:${delay}s">${parts}</g></g>`;
+const flying = (x, y, rot, k, delay, kind) =>
+  `<g transform="translate(${x} ${y})"><g class="flit" style="animation-delay:${delay}s"><g transform="rotate(${rot}) scale(${k})">${butterflyParts({ kind })}</g></g></g>`;
+
+/** 卷首远景。 */
+function vista({ seed = 9 } = {}) {
+  const R = rng(seed);
+  const L = layout();
+  const { cam } = L;
+
+  const defs =
+    `<linearGradient id="vz-sky" gradientUnits="userSpaceOnUse" x1="0" y1="${IN[1]}" x2="0" y2="238">` +
+    `<stop offset="0" stop-color="#9fb8c8"/><stop offset=".55" stop-color="#cbd9db"/><stop offset=".86" stop-color="#e9e6d6"/><stop offset="1" stop-color="#f1e6cc"/></linearGradient>` +
+    `<radialGradient id="vz-glow"><stop offset="0" stop-color="#fffaf0" stop-opacity=".75"/><stop offset=".6" stop-color="#fbf3df" stop-opacity=".25"/><stop offset="1" stop-color="#fbf3df" stop-opacity="0"/></radialGradient>` +
+    `<linearGradient id="vz-lawn" gradientUnits="userSpaceOnUse" x1="0" y1="234" x2="0" y2="${IN[3]}">` +
+    `<stop offset="0" stop-color="#c3cdac"/><stop offset=".3" stop-color="#b2c38d"/><stop offset="1" stop-color="#a1b878"/></linearGradient>` +
+    `<clipPath id="vz-frame"><rect x="${IN[0]}" y="${IN[1]}" width="${IN[2] - IN[0]}" height="${IN[3] - IN[1]}"/></clipPath>`;
+
+  // —— 天和远处
+  const skyLayer = sky(R);
+  const far = hills(R) + belt(cam, R);
+
+  // —— 地面上平铺的东西
+  const walkLine = [];
+  for (let i = 0; i <= 28; i++) walkLine.push(bezier(L.walk, i / 28));
+  const terrace = [];
+  for (let u = -150; u <= 120; u += 10) terrace.push(L.local(u, -30));
+  let ground = lawn(cam, R) + cloudShadows(cam) + grass(R) + path(cam, terrace, 5, 31) + path(cam, walkLine, 4.4, 37);
+  L.beds.forEach((b, i) => (ground += bed(cam, b, 50 + i)));
+
+  // —— 立着的东西
+  const gh = glasshouse(cam, { ...L.house, seed: 5 });
+  const behind = L.behind.map((t) => tree(cam, { x: t.at[0], z: t.at[2], h: t.h, kind: t.kind, seed: t.seed, far: t.far, warm: t.warm }));
+  const fronts = L.front.map((t) => tree(cam, { x: t.at[0], z: t.at[2], h: t.h, kind: t.kind, seed: t.seed, far: t.far, warm: t.warm }));
+  const people = L.people.map((p) => {
+    const c = Math.cos(0.4);
+    const pos = [p.at[0] + p.dx * c, 0, p.at[2] + p.dx * 0.3];
+    const [sx, sy, depth] = cam.project(pos);
+    const k = cam.scale(pos[2]);
+    const tall = p.kind === 'lady' ? 1.6 : 1.8;
+    const top = shadowOf([pos[0], tall, pos[2]], SUN);
+    const sh = hull([[pos[0] - 0.3, pos[2]], [pos[0] + 0.3, pos[2]], [top[0] - 0.25, top[2]], [top[0] + 0.25, top[2]]]).map(([gx, gz]) => cam.project([gx, 0, gz]));
+    return { markup: person(sx, sy, k, p), shadow: sh, depth };
+  });
+
+  // 影子：树和人的深一些，温室的玻璃透光，淡一些
+  const shade = (list) => list.map((pts) => blob(pts)).join('');
+  ground += `<path d="${shade(gh.shadows)}" fill="#55705e" fill-opacity=".16"/>`;
+  ground += `<path d="${shade([...fronts, ...people].map((t) => t.shadow))}" fill="#4a6352" fill-opacity=".3"/>`;
+
+  const near = [...fronts, ...people].sort((a, b) => b.depth - a.depth).map((t) => t.markup).join('');
+  const back = behind.sort((a, b) => b.depth - a.depth).map((t) => t.markup).join('');
+
+  // —— 画框和画框外的装饰
+  let corners = '';
+  for (const [qx, qy, ax, ay] of [[13, 13, 1, 1], [W - 13, 13, -1, 1], [13, H - 13, 1, -1], [W - 13, H - 13, -1, -1]]) corners += `M${qx + ax * 20} ${qy + ay * 5}H${qx + ax * 5}V${qy + ay * 20}`;
+  const frame =
+    `<rect x="7" y="7" width="${W - 14}" height="${H - 14}" fill="none" stroke="${INK}" stroke-width="1.1" stroke-opacity=".75"/>` +
+    `<rect x="13" y="13" width="${W - 26}" height="${H - 26}" fill="none" stroke="${INK}" stroke-width=".4" stroke-opacity=".55"/>` +
+    `<path d="${corners}" fill="none" stroke="${INK}" stroke-width=".7" stroke-opacity=".7"/>`;
+  const plants =
+    planted(190, 392, -13, -2.4, fernParts({ seed: seed + 11, h: 150, spread: 104 })) +
+    planted(84, 393, -4, 0, sprigParts({ seed: seed + 3, h: 200, spread: 150, leaves: 7, fruit: 'currant', palmate: true })) +
+    planted(264, 391, 6, -4.1, bloomParts({ seed: seed + 15, h: 104, color: GOLD })) +
+    planted(1014, 392, 12, -1.2, fernParts({ seed: seed + 21, h: 142, spread: 98 })) +
+    planted(1122, 393, 6, -3.3, sprigParts({ seed: seed + 8, h: 184, spread: 140, leaves: 10, teeth: 0, color: LEAF_B, shape: 0.95 })) +
+    planted(942, 391, -6, -5.2, bloomParts({ seed: seed + 17, h: 112, color: BLUE }));
+  const fly = flying(338, 318, -20, 0.36, 0, 0) + flying(892, 300, 16, 0.32, -7, 1) + flying(560, 352, -8, 0.28, -3.5, 2);
+
+  return svg(
+    'vista',
+    [0, 0, W, H],
+    `<defs>${defs}${gh.defs}</defs>` +
+      `<g clip-path="url(#vz-frame)">` +
+      `<g class="v-sky">${skyLayer}</g>` +
+      `<g class="v-far">${far}${back}</g>` +
+      `<g class="v-ground">${ground}</g>` +
+      `<g class="v-house">${gh.markup}</g>` +
+      `<g class="v-near">${near}</g>` +
+      `</g>` +
+      frame +
+      `<g class="v-plants">${plants}</g><g class="v-fly">${fly}</g>`,
+    '园中的铁与玻璃温室，透视远景，前景是植物标本和蝴蝶',
+  );
+}
+
+
+exports.layout = layout;
+exports.vista = vista;
+
+};
+// ---- ui/ornaments.js ----
+__defs["ui/ornaments.js"] = function (exports) {
+// 页面上用到的版画：卷首的远景和每个章节标题旁的小标本。
+// 图是程序画的（src/ui/art/），同样的参数每次结果一样，所以这里把字符串记下来，整页重画时不必重算。
+
+const { LEAF_B, GOLD, BLUE, RED } = __req("ui/art/kit.js");
+const { sprig, fern, bloom } = __req("ui/art/plants.js");
+const { butterfly, crystal } = __req("ui/art/cabinet.js");
+const { vista } = __req("ui/art/scene.js");
+
+const cache = new Map();
+const once = (key, make) => {
+  if (!cache.has(key)) cache.set(key, make());
+  return cache.get(key);
+};
+
+/** 章节小图的轮换顺序：植物、昆虫、矿物交替出现。 */
+const PLATES = [
+  { name: '醋栗', make: () => sprig({ seed: 131, leaves: 6, fruit: 'currant', palmate: true }) },
+  { name: '蛱蝶', make: () => butterfly({ kind: 0, tilt: -14 }) },
+  { name: '晶体', make: () => crystal({ kind: 0 }) },
+  { name: '蕨', make: () => fern({ seed: 212 }) },
+  { name: '金盏', make: () => bloom({ seed: 305, color: GOLD }) },
+  { name: '蓝蝶', make: () => butterfly({ kind: 1, tilt: 10 }) },
+  { name: '月桂', make: () => sprig({ seed: 417, leaves: 9, teeth: 0, color: LEAF_B, shape: 0.95 }) },
+  { name: '晶簇', make: () => crystal({ kind: 1 }) },
+  { name: '蓝花', make: () => bloom({ seed: 523, color: BLUE }) },
+  { name: '红花', make: () => bloom({ seed: 611, color: RED, petals: 6 }) },
+];
+
+/** 卷首的远景图。 */
+function frontispiece() {
+  return once('vista', () => vista({ seed: 9 }));
+}
+
+/** 第 i 个章节的小图（循环使用）。 */
+function plate(i) {
+  const k = ((i % PLATES.length) + PLATES.length) % PLATES.length;
+  return once('plate' + k, () => `<span class="plate" title="${PLATES[k].name}">${PLATES[k].make()}</span>`);
+}
+
+/** 给每个章节的标题挂上小图：只认“<section …> 紧跟着 <h2>”的写法，折叠块里的标题不动。 */
+function withPlates(html) {
+  let i = 0;
+  return html.replace(/(<section[^>]*>\s*<h2>)([\s\S]*?)(<\/h2>)/g, (m, open, text, close) => `${open}${text}${plate(i++)}${close}`);
+}
+
+exports.PLATES = PLATES;
+exports.frontispiece = frontispiece;
+exports.plate = plate;
+exports.withPlates = withPlates;
+
+};
 // ---- ui/view.js ----
 __defs["ui/view.js"] = function (exports) {
 // 页面渲染：state → HTML 字符串。纯函数，不碰 DOM，测试里直接对字符串断言。
 
-const { lineChart, extent, monthTicks, paceTicks, esc, COLORS } = __req("ui/charts.js");
+const { lineChart, extent, monthTicks, paceTicks, esc, COLORS, INK, LEAF, MADDER, GLASS, OCHRE, VIOLET, FAINT } = __req("ui/charts.js");
 const { pace, duration, fixed, distance, effortName } = __req("core/format.js");
 const { HR_GRID, hrPaceCurve, runDetail, KIND_LABEL } = __req("core/report.js");
 const { BAND } = __req("core/analysis.js");
+const { frontispiece, withPlates } = __req("ui/ornaments.js");
+
+/** 卷首图。进场动画由外层的 .enter 决定，只有首页带：报告页每次操作都整页重画，进场动画会反复播放。 */
+const frontis = (caption) => `<figure class="frontis">${frontispiece()}<figcaption>${caption}</figcaption></figure>`;
 
 const DAY = 86400e3;
 const paceFmt = (s) => {
@@ -2569,7 +4971,8 @@ const fileInputs = () =>
   '<input type="file" id="file-input" accept=".zip,.tcx" multiple hidden>' + '<input type="file" id="dir-input" webkitdirectory multiple hidden>';
 
 function renderLanding(state) {
-  return `<main class="landing">
+  return `<main class="landing enter">
+  ${frontis('卷首 · 温室、园圃与标本')}
   <h1>路跑能力分析</h1>
   <p>读入手表导出的 TCX（高驰导出的 zip 包可以直接用），分析不同时期各心率能跑多快，并预测各距离的成绩。数据只在本机浏览器里处理，不上传。</p>
   <div class="drop" data-act="pick">
@@ -2605,16 +5008,12 @@ function renderReport(state) {
   ${fileInputs()}
 </header>
 <main class="report">
+${frontis('卷首 · 温室、园圃与标本')}
 ${state.note ? `<p class="note">${esc(state.note)}</p>` : ''}
 ${overviewHtml(rep, state)}
-${currentHtml(rep, res)}
-${trendHtml(rep, res)}
-${periodsHtml(rep, res)}
-${enduranceHtml(rep, res)}
-${formHtml(rep, res)}
-${pbHtml(rep, state)}
-${backtestHtml(rep)}
-${activitiesHtml(rep, state)}
+${withPlates(
+  [currentHtml(rep, res), trendHtml(rep, res), periodsHtml(rep, res), enduranceHtml(rep, res), formHtml(rep, res), pbHtml(rep, state), backtestHtml(rep), activitiesHtml(rep, state)].join('\n'),
+)}
 <section class="about">${methodsHtml()}</section>
 </main>`;
 }
@@ -2678,9 +5077,9 @@ function trendHtml(rep, res) {
     x,
     y: { min: ymin, max: ymax, label: 'VDOT', format: (v) => v.toFixed(0) },
     series: [
-      { label: '有氧估计', color: '#2563eb', points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
-      { label: '近 12 周实测', color: '#dc2626', points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.5 },
-      { label: '当前能力', color: '#111827', points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 3 },
+      { label: '有氧估计', color: LEAF, points: tl.map((p) => [p.endMs, p.vdotAerobic]), gapX: gap },
+      { label: '近 12 周实测', color: MADDER, points: tl.map((p) => [p.endMs, p.vdotPerf]), gapX: gap, step: true, width: 1.1, dash: '4 3' },
+      { label: '当前能力', color: INK, points: tl.map((p) => [p.endMs, p.vdot]), gapX: gap, width: 2.2 },
     ],
     vlines: rep.selected.map((i) => ({ x: rep.timeline[i].endMs, color: sel.get(i) })),
     dots: tl.map((p) => {
@@ -2689,7 +5088,7 @@ function trendHtml(rep, res) {
         x: p.endMs,
         y: p.vdot,
         r: sel.has(i) ? 6 : 4,
-        color: sel.get(i) || '#111827',
+        color: sel.get(i) || INK,
         act: 'period',
         data: { i },
         title: `${p.day}：当前 ${fixed(p.vdot)}，有氧 ${fixed(p.vdotAerobic)}，实测 ${fixed(p.vdotPerf)}；${p.nRuns} 次路跑 ${fixed(p.runHours)} 小时（点击加入/移出对比）`,
@@ -2781,7 +5180,7 @@ function enduranceHtml(rep, res) {
     height: 220,
     x,
     y: { min: Math.min(-2, ...tl.map((p) => p.drift)), max: Math.max(8, ...tl.map((p) => p.drift)), label: '心率漂移 bpm/小时' },
-    series: [{ color: '#ea580c', points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
+    series: [{ color: OCHRE, points: tl.map((p) => [p.endMs, p.drift]), gapX: gap }],
     hlines: [{ y: 0 }],
   });
   const dc = rep.decouplings;
@@ -2791,8 +5190,8 @@ function enduranceHtml(rep, res) {
     height: 220,
     x,
     y: { min: Math.min(-2, ...dc.map((d) => d.pct)), max: Math.max(10, ...dc.map((d) => d.pct)), label: '有氧解耦 %（匀速跑 ≥ 40 分钟）' },
-    hlines: [{ y: 5, color: '#16a34a' }],
-    dots: dc.map((d) => ({ x: d.startMs, y: d.pct, color: d.pct < 5 ? '#16a34a' : '#dc2626', act: 'detail', data: { id: d.id }, title: `${d.day}：${fixed(d.pct)}%，${fixed(d.minutes, 0)} 分钟` })),
+    hlines: [{ y: 5, color: LEAF }],
+    dots: dc.map((d) => ({ x: d.startMs, y: d.pct, color: d.pct < 5 ? LEAF : MADDER, act: 'detail', data: { id: d.id }, title: `${d.day}：${fixed(d.pct)}%，${fixed(d.minutes, 0)} 分钟` })),
   });
   const vol = lineChart({
     id: 'volume',
@@ -2800,7 +5199,7 @@ function enduranceHtml(rep, res) {
     height: 220,
     x,
     y: { min: 0, max: Math.max(10, ...rep.timeline.map((p) => p.volume.weeklyKm)) * 1.1, label: '近 8 周平均周跑量 km（只算路跑）' },
-    series: [{ color: '#4b5563', points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
+    series: [{ color: FAINT, points: rep.timeline.map((p) => [p.endMs, p.volume.weeklyKm]) }],
   });
   return `<section class="endurance">
   <h2>耐力</h2>
@@ -2826,23 +5225,23 @@ function formHtml(rep, res) {
   const pts = [f.curve, ...f.periods.map((p) => p.curve)].flat();
   const x = speedAxis(pts.map((p) => p.v));
   const series = (key) => [
-    { label: '全部数据', color: '#111827', width: 3, points: f.curve.map((p) => [p.v, p[key]]) },
-    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.5, dots: 2.5, points: p.curve.map((q) => [q.v, q[key]]) })),
+    { label: '全部数据', color: INK, width: 2.2, points: f.curve.map((p) => [p.v, p[key]]) },
+    ...f.periods.map((p, k) => ({ label: names[k], color: COLORS[k % COLORS.length], width: 1.1, dots: 2.2, points: p.curve.map((q) => [q.v, q[key]]) })),
   ];
   const [smin, smax] = extent(pts.map((p) => p.spm), 0.1);
   const [lmin, lmax] = extent(pts.map((p) => p.stride), 0.08);
   const cadChart = lineChart({ id: 'cad', width: 560, height: 280, x, y: { min: smin, max: smax, label: '步频 步/分（横轴是配速）', format: (v) => v.toFixed(0) }, series: series('spm') });
   const strideChart = lineChart({ id: 'stride', width: 560, height: 280, x, y: { min: lmin, max: lmax, label: '步幅 米/步（横轴是配速）', format: (v) => v.toFixed(2) }, series: series('stride') });
-  const legend = [{ label: '全部数据', color: '#111827' }, ...names.map((n, k) => ({ label: n, color: COLORS[k % COLORS.length] }))]
-    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="2"/></svg>${esc(it.label)}</span>`)
+  const legend = [{ label: '全部数据', color: INK }, ...names.map((n, k) => ({ label: n, color: COLORS[k % COLORS.length] }))]
+    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="1.6"/></svg>${esc(it.label)}</span>`)
     .join('');
 
   const runs = f.perRun;
   const tx = { min: runs[0].startMs - 7 * DAY, max: runs[runs.length - 1].startMs + 7 * DAY };
   tx.ticks = monthTicks(tx.min, tx.max, res.opts.tzOffsetMin);
   const band = (b) => `${pace(b.lo)}~${pace(b.hi)}`;
-  const EASY = '#2563eb';
-  const FAST = '#dc2626';
+  const EASY = GLASS;
+  const FAST = MADDER;
   const [bmin, bmax] = extent(runs.flatMap((r) => [r.easy, r.fast]), 0.1);
   const bandDots = (key, color, name) =>
     runs.filter((r) => Number.isFinite(r[key])).map((r) => ({ x: r.startMs, y: r[key], r: 3, cls: 'soft', color, act: 'detail', data: { id: r.id }, title: `${r.day}：${name} ${fixed(r[key], 0)} 步/分` }));
@@ -2866,11 +5265,11 @@ function formHtml(rep, res) {
         x: tx,
         y: { min: Math.min(-5, ...ds) - 0.5, max: Math.max(5, ...ds) + 0.5, label: '长跑后段步频变化 步/分（≥ 50 分钟，已折算到同配速）' },
         hlines: [{ y: 0 }, { y: -2, color: FAST }],
-        series: [{ label: '后 1/3 比前 1/3；红线以下算明显下降', color: '#16a34a', points: [] }],
+        series: [{ label: '后 1/3 比前 1/3；红线以下算明显下降', color: LEAF, points: [] }],
         dots: lates.map((r) => ({
           x: r.startMs,
           y: r.late.d,
-          color: r.late.d < -2 ? FAST : '#16a34a',
+          color: r.late.d < -2 ? FAST : LEAF,
           act: 'detail',
           data: { id: r.id },
           title: `${r.day}：${r.late.d >= 0 ? '+' : ''}${fixed(r.late.d)} 步/分，同时心率 ${r.late.dHr >= 0 ? '+' : ''}${fixed(r.late.dHr, 0)}；可用 ${fixed(r.late.minutes, 0)} 分钟`,
@@ -2985,8 +5384,8 @@ function detailHtml(state) {
     x,
     y: { min: hmin, max: hmax, label: '心率' },
     series: [
-      { label: '实测', color: '#9ca3af', points: hrPts, gapX: step * 3 / 60 + 0.01 },
-      { label: `模型（${d.period} 时期，当天偏移 ${fixed(d.u)}）`, color: '#2563eb', points: modelPts, gapX: step * 3 / 60 + 0.01 },
+      { label: '实测', color: FAINT, points: hrPts, gapX: step * 3 / 60 + 0.01 },
+      { label: `模型（${d.period} 时期，当天偏移 ${fixed(d.u)}）`, color: GLASS, points: modelPts, gapX: step * 3 / 60 + 0.01 },
     ],
     legend: true,
   });
@@ -2997,7 +5396,7 @@ function detailHtml(state) {
     height: 160,
     x,
     y: { min: pmin, max: pmax, invert: true, label: '等效平地配速 /km', format: paceFmt, ticks: paceTicks(pmin, pmax, 4) },
-    series: [{ color: '#111827', width: 1.5, points: pacePts.map(([t, p]) => [t, p >= 150 && p <= 600 ? p : NaN]), gapX: step * 3 / 60 + 0.01 }],
+    series: [{ color: INK, width: 1.2, points: pacePts.map(([t, p]) => [t, p >= 150 && p <= 600 ? p : NaN]), gapX: step * 3 / 60 + 0.01 }],
   });
   const cadPts = [];
   for (let i = 0; i < d.n; i += step) {
@@ -3013,7 +5412,7 @@ function detailHtml(state) {
   const [cmin, cmax] = extent(cads, 0.1);
   const cadChart =
     cads.length > 10
-      ? lineChart({ id: 'dcad', height: 140, x, y: { min: cmin, max: cmax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: [{ color: '#9333ea', width: 1.5, points: cadPts, gapX: (step * 3) / 60 + 0.01 }] })
+      ? lineChart({ id: 'dcad', height: 140, x, y: { min: cmin, max: cmax, label: '步频 步/分', format: (v) => v.toFixed(0) }, series: [{ color: VIOLET, width: 1.2, points: cadPts, gapX: (step * 3) / 60 + 0.01 }] })
       : '';
   const s = act.summary;
   return `<div class="detail">
@@ -3070,6 +5469,7 @@ const { loadInputs } = __req("core/files.js");
 const { analyze } = __req("core/analysis.js");
 const { buildReport } = __req("core/report.js");
 const { render } = __req("ui/view.js");
+const { frontispiece } = __req("ui/ornaments.js");
 
 const later = (fn) => new Promise((resolve, reject) => setTimeout(() => Promise.resolve().then(fn).then(resolve, reject), 0));
 
@@ -3092,7 +5492,18 @@ function createApp({ window, document }) {
   };
 
   const draw = () => {
-    root.innerHTML = render(state);
+    const html = render(state);
+    // 卷首图有几十万个字符，而且永远是同一张：页面上已经有一张的话就把那个节点留下来，
+    // 新 HTML 里先放一个空壳再换回去。这样每次点击不必重新解析它，上面的动画也不会从头开始。
+    const kept = root.querySelector('svg.vista');
+    const art = frontispiece();
+    if (kept && html.includes(art)) {
+      root.innerHTML = html.replace(art, '<svg class="vista"></svg>');
+      const shell = root.querySelector('svg.vista');
+      if (shell && shell.parentNode) shell.parentNode.replaceChild(kept, shell);
+    } else {
+      root.innerHTML = html;
+    }
   };
 
   function analysisOptions() {

@@ -75,6 +75,7 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: pathToFileURL(OUT_FILE).href });
   for (let i = 0; i < 50 && (await evaluate('document.readyState')) !== 'complete'; i++) await sleep(100);
+  await sleep(4500); // 等首页的进场动画放完
   await shot('0_landing.png');
   const { root } = await send('DOM.getDocument');
   const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#file-input' });
@@ -87,7 +88,29 @@ try {
   }
   const summary = await evaluate(`(() => { const s = window.__roadrun.state; return { phase: s.phase, error: s.error, acts: s.acts.length, roads: s.res && s.res.roads.length, hrMax: s.res && s.res.hrMax, periods: s.report && s.report.periods.length, svgs: document.querySelectorAll('svg.chart').length }; })()`);
   console.log(`载入+分析 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`, summary);
+  // 性能：整页重画一次要多久（卷首图的节点应当被留下来），卷首图在屏幕上时每秒能画几帧
+  await evaluate('window.scrollTo(0, 0)');
+  await sleep(300);
+  const perf = await evaluate(`new Promise((done) => {
+    const app = window.__roadrun;
+    const before = document.querySelector('svg.vista');
+    const times = [];
+    for (let i = 0; i < 5; i++) { const t = performance.now(); app.draw(); document.body.offsetHeight; times.push(performance.now() - t); }
+    const kept = document.querySelector('svg.vista') === before;
+    let frames = 0;
+    const t0 = performance.now();
+    const tick = () => { frames++; if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else done({ redrawMs: times.map((x) => Math.round(x)), keptVista: kept, fps: Math.round((frames * 1000) / (performance.now() - t0)) }); };
+    requestAnimationFrame(tick);
+  })`);
+  console.log('性能', perf);
   await shot('1_report_full.png', true);
+  // 报告开头（卷首图 + 前两章）按实际大小截一张
+  await evaluate('window.scrollTo(0, 0)');
+  await sleep(200);
+  await shot('5_top.png');
+  await evaluate(`document.querySelector('section.trend').scrollIntoView()`);
+  await sleep(200);
+  await shot('6_trend.png');
   // 步频板块单独截一张（整页图缩小后看不清）
   await evaluate(`document.querySelector('section.form').scrollIntoView()`);
   await sleep(200);

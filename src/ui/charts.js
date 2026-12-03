@@ -1,6 +1,16 @@
 // 手写的 SVG 折线图。输出字符串，页面用 innerHTML 放进去；不依赖任何图表库，也能在 Node 里测。
 
-export const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#4b5563'];
+// 手工上色的矿物/植物颜料：松绿、赭红、普鲁士蓝、藤黄、紫罗兰、墨褐、橄榄。
+// 色相和明度都拉开，缩小或并列时也分得清。
+export const COLORS = ['#2f5d50', '#b0522c', '#3a6ea5', '#c08a1e', '#6b4f8f', '#3b3833', '#8a9a4b'];
+export const INK = '#332f28';
+export const LEAF = '#2f5d50';
+export const MADDER = '#b0522c';
+export const GLASS = '#3a6ea5';
+export const OCHRE = '#c08a1e';
+export const VIOLET = '#6b4f8f';
+export const SAGE = '#8a9a4b';
+export const FAINT = '#b3a894';
 
 export function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -66,16 +76,17 @@ export function lineChart(o) {
   const parts = [`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`];
   parts.push(`<defs><clipPath id="clip${o.id || ''}"><rect x="${M.left}" y="${M.top}" width="${iw}" height="${ih}"/></clipPath></defs>`);
   parts.push('<g class="grid">');
+  // 只留横向的极淡细线，纵向不画：像手工描的坐标纸，不要表格感
   for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<line x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(t.v))}" y2="${r1(ys(t.v))}"/>`);
-  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<line y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(t.v))}" x2="${r1(xs(t.v))}"/>`);
+  parts.push(`<line class="baseline" x1="${M.left}" x2="${M.left + iw}" y1="${M.top + ih}" y2="${M.top + ih}"/>`);
   parts.push('</g><g class="axis">');
-  for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<text x="${M.left - 6}" y="${r1(ys(t.v) + 4)}" text-anchor="end">${esc(t.label)}</text>`);
-  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<text x="${r1(xs(t.v))}" y="${H - 8}" text-anchor="middle">${esc(t.label)}</text>`);
-  if (o.y.label) parts.push(`<text x="${M.left}" y="${M.top - 3}" text-anchor="start" class="unit">${esc(o.y.label)}</text>`);
+  for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<text x="${M.left - 8}" y="${r1(ys(t.v) + 4)}" text-anchor="end">${esc(t.label)}</text>`);
+  for (const t of xt) if (t.v >= o.x.min && t.v <= o.x.max) parts.push(`<text x="${r1(xs(t.v))}" y="${H - 10}" text-anchor="middle">${esc(t.label)}</text>`);
+  if (o.y.label) parts.push(`<text x="${M.left}" y="${M.top - 6}" text-anchor="start" class="unit">${esc(o.y.label)}</text>`);
   parts.push('</g>');
   parts.push(`<g clip-path="url(#clip${o.id || ''})">`);
-  for (const h of o.hlines || []) parts.push(`<line class="ref" x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(h.y))}" y2="${r1(ys(h.y))}" stroke="${h.color || '#9ca3af'}"${h.dash !== false ? ' stroke-dasharray="4 3"' : ''}/>`);
-  for (const v of o.vlines || []) parts.push(`<line class="ref" y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(v.x))}" x2="${r1(xs(v.x))}" stroke="${v.color || '#9ca3af'}" stroke-dasharray="3 3"/>`);
+  for (const h of o.hlines || []) parts.push(`<line class="ref" x1="${M.left}" x2="${M.left + iw}" y1="${r1(ys(h.y))}" y2="${r1(ys(h.y))}" stroke="${h.color || FAINT}"${h.dash !== false ? ' stroke-dasharray="3 4"' : ''}/>`);
+  for (const v of o.vlines || []) parts.push(`<line class="ref" y1="${M.top}" y2="${M.top + ih}" x1="${r1(xs(v.x))}" x2="${r1(xs(v.x))}" stroke="${v.color || FAINT}" stroke-dasharray="2 4"/>`);
   (o.series || []).forEach((s, si) => {
     const color = s.color || COLORS[si % COLORS.length];
     if (s.band && s.band.length) {
@@ -88,7 +99,7 @@ export function lineChart(o) {
     const pts = (s.points || []).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
     for (const run of splitRuns(pts, s.gapX)) {
       if (run.length === 1) {
-        parts.push(`<circle cx="${r1(xs(run[0][0]))}" cy="${r1(ys(run[0][1]))}" r="2.5" fill="${color}"/>`);
+        parts.push(`<circle cx="${r1(xs(run[0][0]))}" cy="${r1(ys(run[0][1]))}" r="2.2" fill="${color}"/>`);
         continue;
       }
       const coords = [];
@@ -96,7 +107,7 @@ export function lineChart(o) {
         if (s.step && k > 0) coords.push(`${r1(xs(x))},${r1(ys(run[k - 1][1]))}`);
         coords.push(`${r1(xs(x))},${r1(ys(y))}`);
       });
-      parts.push(`<polyline fill="none" stroke="${color}" stroke-width="${s.width ?? 2}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${coords.join(' ')}"/>`);
+      parts.push(`<polyline fill="none" stroke="${color}" stroke-width="${s.width ?? 1.4}" stroke-opacity="${s.opacity ?? 0.9}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} points="${coords.join(' ')}"/>`);
     }
     if (s.dots) for (const [x, y] of pts) parts.push(`<circle cx="${r1(xs(x))}" cy="${r1(ys(y))}" r="${s.dots}" fill="${color}"/>`);
   });
@@ -105,7 +116,7 @@ export function lineChart(o) {
     if (!Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
     const data = Object.entries(d.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
     parts.push(
-      `<circle class="dot${d.act ? ' clickable' : ''}${d.cls ? ' ' + d.cls : ''}" cx="${r1(xs(d.x))}" cy="${r1(ys(d.y))}" r="${d.r ?? 4}" fill="${d.color || '#111827'}"${d.act ? ` data-act="${d.act}"` : ''}${data}>${d.title ? `<title>${esc(d.title)}</title>` : ''}</circle>`,
+      `<circle class="dot${d.act ? ' clickable' : ''}${d.cls ? ' ' + d.cls : ''}" cx="${r1(xs(d.x))}" cy="${r1(ys(d.y))}" r="${d.r ?? 3.4}" fill="${d.color || INK}" fill-opacity="0.85"${d.act ? ` data-act="${d.act}"` : ''}${data}>${d.title ? `<title>${esc(d.title)}</title>` : ''}</circle>`,
     );
   }
   parts.push('</svg>');
@@ -113,7 +124,7 @@ export function lineChart(o) {
   // 图例放在 SVG 外面用 HTML 排，标签长短不一时能自动换行
   const items = (o.series || []).map((s, si) => ({ label: s.label, color: s.color || COLORS[si % COLORS.length], dash: s.dash })).filter((s) => s.label);
   const legend = items
-    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="2"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}/></svg>${esc(it.label)}</span>`)
+    .map((it) => `<span><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="${it.color}" stroke-width="1.6"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}/></svg>${esc(it.label)}</span>`)
     .join('');
   return `<figure class="chart-wrap"><figcaption class="legend">${legend}</figcaption>${parts.join('')}</figure>`;
 }
