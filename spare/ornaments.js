@@ -1,7 +1,7 @@
-// 页面上用到的版画：卷首的远景和每个章节标题旁的小标本。
+// 备用的版画：卷首的远景和章节标题旁的小标本。页面现在不用它们（不进成品），留在这里随时可以用回来。
 // 图是程序画的（src/ui/art/），同样的参数每次结果一样，所以这里把字符串记下来，整页重画时不必重算。
 
-import { LEAF_B, GOLD, BLUE, RED } from './art/kit.js';
+import { LEAF_B, GOLD, BLUE, RED } from '../src/ui/art/kit.js';
 import { sprig, fern, bloom } from './art/plants.js';
 import { butterfly, crystal } from './art/cabinet.js';
 import { vista } from './art/scene.js';

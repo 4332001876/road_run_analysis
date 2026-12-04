@@ -5,6 +5,7 @@
 //   · 笔触跟着东西的走向：天是横的，山顺着坡，远处的草横扫、近处的草竖挑，水是横的短线。
 //   · 山不画到底：山脚化在雾里。数据不足的那几周，整座山都在雾里；有数据的那一段两头各带一截山肩，斜着落进雾里
 //     （山肩上没有墨线——那里没有数据）。
+//   · 山顶的轮廓是手画的：围着数据那条线上下错开几个单位，有山头、有棱角。准确的线另由墨线给。
 //   · 山分两截：林线以下是林子（秋天转金黄，冬天发灰），以上是裸露的山岩，受光的一面是暖的奶白和粉，背光的一面是蓝紫。
 //   · 河岸不沿着岸线排一排草。岸是有明有暗的：晒着的地方露出一线浅色的泥沙，背阴的地方是深色的；
 //     草只在挑出来的几处长成丛，有高有矮，每一丛朝光的一侧黄绿、背光的一侧蓝绿，在水里留一小片倒影；丛与丛之间是长长的空岸。
@@ -63,6 +64,29 @@ function noise2(seed) {
   };
 }
 
+/**
+ * 画布的底：上色之前先用大笔薄薄刷一遍暖色。笔与笔深浅略有不同，所以空画布不是一块平涂的颜色，
+ * 后面的笔触之间露出来的也是它。用自己的一串随机数，不影响别处。
+ */
+export function groundStrokes(F, seed = 7) {
+  const R = rng(seed * 13 + 101);
+  const g = hex(GROUND);
+  const out = [];
+  for (let y = F.y - 8; y <= F.y + F.h + 18; y += 22) {
+    for (let x = F.x - 16; x <= F.x + F.w + 40; x += 44) {
+      // 深浅只差一点点、方向散开：是薄薄刷了一层底，不是一道道厚颜料
+      const d = (R() - 0.5) * 7;
+      out.push([x + (R() - 0.5) * 40, y + (R() - 0.5) * 20, -0.35 + (R() - 0.5) * 1.5, 70 + R() * 50, 26 + R() * 12, Math.round(g[0] + d), Math.round(g[1] + d), Math.round(g[2] + d * 1.25)]);
+    }
+  }
+  return out;
+}
+
+/** 只刷了底色的空画布（首页用）。和 paintPlan 的第一层是同样的笔触，所以读入以后画是接着这张底往上画的。 */
+export function blankPlan(F, seed = 7) {
+  return { ground: GROUND, frame: F, layers: [{ name: 'ground', clip: null, strokes: groundStrokes(F, seed) }], bristleSeed: seed * 31 + 5 };
+}
+
 /** 把几段折线插到每一列像素上：返回 { y(x), slope(x) }，折线没盖到的列是 NaN。 */
 export function columns(lines, left, right) {
   const n = Math.round(right - left) + 1;
@@ -83,6 +107,11 @@ export function columns(lines, left, right) {
   const at = (arr) => (x) => arr[clamp(Math.round(x - left), 0, n - 1)];
   return { y: at(ys), slope: at(sl) };
 }
+
+/** 画出来的山顶离数据那条线最多错开多少（画面单位）：大的起伏、小的棱角。合起来不超过 CRAG。 */
+export const CRAG_BIG = 5;
+export const CRAG_FINE = 2;
+export const CRAG = CRAG_BIG + CRAG_FINE;
 
 /**
  * 三遍：铺底、打碎、提亮。cell 是撒点的格子，len/wid 是笔的长宽范围，cover 是这一遍盖多少，
@@ -141,6 +170,8 @@ export function paintPlan(m, seed = 7) {
         const j = Math.floor(R() * (i + 1));
         [list[i], list[j]] = [list[j], list[i]];
       }
+      // 再按横向 52 个单位一段排好（段内还是乱序）：这样一遍是从左往右画过去的，读入以后看得见画是怎么画出来的
+      list.sort((p, q) => Math.floor(p[0] / 52) - Math.floor(q[0] / 52));
       out.push(...list);
     });
     return out;
@@ -178,10 +209,40 @@ export function paintPlan(m, seed = 7) {
     const l1 = clamp((base - y1) * 0.6, 14, 52);
     return [[x0 - l0, base + 8], [x0 - l0 * 0.42, y0 + (base - y0) * 0.46], ...line, [x1 + l1 * 0.42, y1 + (base - y1) * 0.46], [x1 + l1, base + 8]];
   };
-  const shapes = m.skyline.map(shoulder);
+  // 画出来的山顶不照着数据那条折线一丝不差地走：每隔四个单位取一个点，上下错开一点——
+  // 大的起伏（三十来个单位一个，最多 ±CRAG_BIG）是山头，小的（七八个单位一个，最多 ±CRAG_FINE）是岩石的棱角。
+  // 所以数据是平的那几周，画出来也不是一张桌面。准确的那条线由读数层的墨线给，墨线不动。
+  // 山脚的两个点不动，错开的幅度从山脚往上渐渐放开。
+  const cragBig = noise2(seed + 83);
+  const cragFine = noise2(seed + 97);
+  const crag = (x, k) => (cragBig(x / 30, k * 7.3 + 0.5) - 0.5) * 2 * CRAG_BIG + (cragFine(x / 7.5, k * 3.1 + 0.5) - 0.5) * 2 * CRAG_FINE;
+  const roughen = (shape, k) => {
+    const last = shape.length - 2;
+    const out = [];
+    for (let i = 0; i <= last; i++) {
+      const [x0, y0] = shape[i];
+      const [x1, y1] = shape[i + 1];
+      const n = Math.max(1, Math.round((x1 - x0) / 4));
+      for (let j = 0; j < n; j++) {
+        const t = j / n;
+        const w = i === 0 ? t : i === last ? 1 - t : 1;
+        const x = x0 + (x1 - x0) * t;
+        out.push([x, y0 + (y1 - y0) * t + crag(x, k) * w]);
+      }
+    }
+    out.push(shape[shape.length - 1]);
+    return out;
+  };
+  const smoothShapes = m.skyline.map(shoulder);
+  const shapes = smoothShapes.map(roughen);
+  // 颜料画到哪里看错开以后的轮廓；坡朝哪边（受光还是背阴、笔往哪边拖）看原来那条平顺的线，不跟着小棱角乱翻
   const top0 = columns(shapes, left - 60, right + 60);
+  const lay = columns(smoothShapes, left - 60, right + 60);
   const wood = columns(m.front, left, right);
-  const mountain = (shape) => {
+  const mountain = (shape, k) => {
+    const data = m.skyline[k];
+    const d0 = data[0][0];
+    const d1 = data[data.length - 1][0];
     const xa = shape[0][0];
     const xb = shape[shape.length - 1][0];
     const ix = (x) => clamp(x, xa, xb);
@@ -191,13 +252,13 @@ export function paintPlan(m, seed = 7) {
       const ry = top0.y(ix(x));
       if (!(y >= ry - 2)) return null;
       // 林线：没有数据的山肩上，林子离山顶的距离照着最近的那一头
-      const wy = wood.y(clamp(x, shape[2][0], shape[shape.length - 3][0]));
-      const ridgeAtEnd = top0.y(clamp(x, shape[2][0], shape[shape.length - 3][0]));
+      const wy = wood.y(clamp(x, d0, d1));
+      const ridgeAtEnd = lay.y(clamp(x, d0, d1));
       const line = Number.isFinite(wy) ? ry + Math.max(0, wy - ridgeAtEnd) : ry + 16;
       // 林子的上沿是毛的（几个像素），准确的林线由墨线给
       const forest = y > line + (patch(x / 13, 3.3) - 0.5) * 6;
       const d = clamp((y - ry) / Math.max(30, base - ry), 0, 1);
-      const s = top0.slope(ix(x));
+      const s = lay.slope(ix(x));
       // 山岩一块面一块面地受光：大的明暗跟着坡向（往右升的受光），小的明暗是岩面自己的起伏
       const facet = tone(x / 36, y / 24);
       const lit = clamp(-s * 1.8, -1, 1) * 0.6 + (0.5 - facet) * 1.5 + (forest ? 0 : smooth(26, 0, y - ry) * 0.35);
@@ -405,6 +466,7 @@ export function paintPlan(m, seed = 7) {
     ground: GROUND,
     frame: m.F,
     layers: [
+      { name: 'ground', clip: null, strokes: groundStrokes(m.F, seed) },
       { name: 'sky', clip: null, strokes: skyS },
       ...hillLayers,
       { name: 'fog', clip: null, strokes: fogS },

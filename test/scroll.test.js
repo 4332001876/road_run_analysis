@@ -1,11 +1,13 @@
 // 长卷：画里的每样东西都按数据摆。这里只查几何和笔触清单，不开浏览器。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrollModel, scrollSvg, warmth, leafTone } from '../src/ui/paint/scroll.js';
-import { paintPlan, columns, flowerColor, GROUND } from '../src/ui/paint/strokes.js';
-import { paint, stroke } from '../src/ui/paint/brush.js';
+import { scrollModel, scrollSvg, warmth, leafTone, frame, SIZE } from '../src/ui/paint/scroll.js';
+import { paintPlan, blankPlan, columns, flowerColor, GROUND, CRAG } from '../src/ui/paint/strokes.js';
+import { paint, painter, stroke } from '../src/ui/paint/brush.js';
+import { plainSvg, dotRadius } from '../src/ui/paint/plain.js';
 import { rng } from '../src/ui/art/kit.js';
 import { createApp } from '../src/ui/main.js';
+import { render } from '../src/ui/view.js';
 import { fakePage } from './helpers/page.js';
 import { makeZip } from './helpers/zip.js';
 import { syntheticExport } from './helpers/synth.js';
@@ -115,13 +117,19 @@ test('读数层：墨线就是模型里的那几条线，刻度、月份、可�
   }
   assert.ok(!svg.includes('trunks'));
   // 游标：不传就只标“现在”——一根群青的竖线，从画框顶到底，山顶上一个点和读数
-  assert.match(svg, /<g class="cursors"><line x1="([\d.]+)" x2="\1" y1="10" y2="472" stroke="#2350ba"\/><circle class="markdot"[^>]*\/><text class="marktext"[^>]*>现在 52\.0<\/text><\/g>/);
+  assert.match(svg, /<g class="cursors"><path class="notch" d="M([\d.]+) 10l-4\.5 -7h9Z" fill="#2350ba"\/><line class="hair" x1="\1" x2="\1" y1="10" y2="472" stroke="#2350ba"\/><circle class="markdot hair"[^>]*\/><text class="marktext hair"[^>]*>现在 52\.0<\/text><\/g>/);
+  // 画面和画框的尺寸是公开的：首页的空画布用的是同一个
+  assert.deepEqual([SIZE.W, SIZE.H], [m.W, m.H]);
+  assert.deepEqual(frame(), m.F);
+  // 可以关掉的墨线都带着类名：山脊和林线、岸线、对读线、雾里的字；游标的竖线、点、读数带 hair
+  for (const cls of ['<g class="guide">', '<g class="ridge front">', '<g class="ridge skyline">', '<polyline class="ridge bank"', '<text class="fogtext"']) assert.ok(svg.includes(cls), cls);
   const two = scrollSvg(m, [
     { x: 900, y: 60, color: '#2350ba', label: '现在 52.0' },
     { x: 300, y: 80, color: '#d23c1c', label: '2026-02-09 46.1' },
   ]);
   assert.equal(two.match(/<g class="cursors">.*?<\/g>/s)[0].match(/<line /g).length, 2);
-  assert.match(two, /<line x1="300" x2="300" y1="10" y2="472" stroke="#d23c1c"\/>/);
+  assert.match(two, /<line class="hair" x1="300" x2="300" y1="10" y2="472" stroke="#d23c1c"\/>/);
+  assert.equal(two.match(/class="notch"/g).length, 2, '每根游标在画框上沿有一个小三角');
   assert.match(two, />2026-02-09 46\.1<\/text>/);
   // 每一周一条可点的竖条：盖着自己那一周，互不重叠，带着时间线上的下标
   const cols = [...svg.matchAll(/<rect x="([\d.]+)" y="10" width="([\d.]+)" height="462" data-act="cursor" data-i="(\d+)"><title>截至 (\d{4}-\d\d-\d\d) 的这一周/g)].map((x) => [+x[1], +x[2], +x[3], x[4]]);
@@ -153,7 +161,7 @@ test('笔触清单：可复现，颜料落在该落的地方，山和河裁在�
   assert.notDeepEqual(a.layers[0].strokes[0], paintPlan(m, 8).layers[0].strokes[0]);
   assert.equal(a.ground, GROUND);
   const by = (name) => a.layers.filter((l) => l.name === name);
-  assert.deepEqual(a.layers.map((l) => l.name), ['sky', 'hill', 'hill', 'fog', 'field', 'river', 'bank', 'flowers']);
+  assert.deepEqual(a.layers.map((l) => l.name), ['ground', 'sky', 'hill', 'hill', 'fog', 'field', 'river', 'bank', 'flowers']);
   const total = a.layers.reduce((s, l) => s + l.strokes.length, 0);
   assert.ok(total > 6000 && total < 20000, `${total} 笔`);
   for (const l of a.layers) for (const s of l.strokes) {
@@ -161,18 +169,43 @@ test('笔触清单：可复现，颜料落在该落的地方，山和河裁在�
     assert.ok(s.every(Number.isFinite));
     assert.ok(s[5] >= 0 && s[5] <= 255 && s[6] >= 0 && s[6] <= 255 && s[7] >= 0 && s[7] <= 255);
   }
-  // 山：裁切的多边形 = 山顶的轮廓，两头各接一截落到山脚的山肩（山肩上没有数据，也没有墨线）
+  // 山：颜料裁在一条手画的轮廓里——围着数据那条线（山顶）上下错开，最多 CRAG 个单位；
+  // 两头各接一截落到山脚的山肩（山肩上没有数据，也没有墨线）。数据那条线本身不动，墨线照它画
   const base = m.fieldTop + 16;
+  const exact = JSON.stringify(m.skyline);
+  assert.equal(CRAG, 7);
+  /** 折线在 x 处的高度（线性插值）。 */
+  const on = (line, x) => {
+    for (let k = 0; k + 1 < line.length; k++) if (x >= line[k][0] && x <= line[k + 1][0]) return line[k][1] + ((line[k + 1][1] - line[k][1]) * (x - line[k][0])) / (line[k + 1][0] - line[k][0]);
+    return NaN;
+  };
   by('hill').forEach((l, i) => {
     const line = m.skyline[i];
-    assert.deepEqual(l.clip.slice(2, 2 + line.length), line);
-    assert.equal(l.clip.length, line.length + 4);
-    const [a, b] = [l.clip[0], l.clip[1]];
-    const [c, d] = [l.clip[l.clip.length - 2], l.clip[l.clip.length - 1]];
-    assert.ok(a[0] < b[0] && b[0] < line[0][0] && a[1] === base && b[1] > line[0][1] && b[1] < base, '左山肩一路往下');
-    assert.ok(d[0] > c[0] && c[0] > line[line.length - 1][0] && d[1] === base && c[1] > line[line.length - 1][1] && c[1] < base, '右山肩一路往下');
-    assert.ok(line[0][0] - a[0] >= 14 && line[0][0] - a[0] <= 52);
+    const a = l.clip[0];
+    const d = l.clip[l.clip.length - 1];
+    assert.ok(a[1] === base && d[1] === base, '山脚的两个点不动');
+    assert.ok(line[0][0] - a[0] >= 14 && line[0][0] - a[0] <= 52 && d[0] - line[line.length - 1][0] >= 14 && d[0] - line[line.length - 1][0] <= 52, '山肩伸出去十几到五十个单位');
+    for (let k = 1; k < l.clip.length; k++) assert.ok(l.clip[k][0] > l.clip[k - 1][0] && l.clip[k][0] - l.clip[k - 1][0] < 22, '从左到右，点排得密');
+    // 有数据的那一段：每个点离数据那条线不超过 CRAG，但也不是照着描的
+    const off = l.clip.filter(([x]) => x >= line[0][0] && x <= line[line.length - 1][0]).map(([x, y]) => y - on(line, x));
+    assert.ok(off.length > line.length * 2.5, `${off.length} 个点`);
+    for (const v of off) assert.ok(Math.abs(v) <= CRAG + 1e-9, `错开 ${v}`);
+    const mean = off.reduce((s, v) => s + v, 0) / off.length;
+    const spread = Math.sqrt(off.reduce((s, v) => s + (v - mean) ** 2, 0) / off.length);
+    assert.ok(Math.max(...off) > 1.2 && Math.min(...off) < -1.2, '有的地方高出去，有的地方凹下来');
+    assert.ok(spread > 0.8 && spread < 4, `起伏 ${spread.toFixed(2)}`);
+    assert.ok(Math.abs(mean) < 2, `平均下来还是围着数据那条线 ${mean.toFixed(2)}`);
+    // 山肩：一路往下落到山脚（错开以后也在数据线两头的下方）
+    const leftSide = l.clip.filter(([x]) => x < line[0][0]);
+    const rightSide = l.clip.filter(([x]) => x > line[line.length - 1][0]);
+    assert.ok(leftSide.length >= 4 && rightSide.length >= 4);
+    for (const [, y] of leftSide) assert.ok(y > line[0][1] - CRAG && y <= base);
+    for (const [, y] of rightSide) assert.ok(y > line[line.length - 1][1] - CRAG && y <= base);
   });
+  assert.equal(JSON.stringify(m.skyline), exact, '画的时候不改数据那条线');
+  // 两座山的轮廓各有各的起伏（不是同一串数挪了个位置）
+  const [h0, h1] = by('hill');
+  assert.notDeepEqual(h0.clip.slice(3, 9).map((p, k) => (p[1] - on(m.skyline[0], p[0])).toFixed(2)), h1.clip.slice(3, 9).map((p) => (p[1] - on(m.skyline[1], p[0])).toFixed(2)));
   const sky = columns(m.skyline, m.left, m.right);
   const wood = columns(m.front, m.left, m.right);
   const green = (s) => s[6] - (s[5] + s[7]) / 2;
@@ -182,7 +215,8 @@ test('笔触清单：可复现，颜料落在该落的地方，山和河裁在�
     const line = m.skyline[i];
     for (const s of l.strokes) {
       if (s[0] < line[0][0] || s[0] > line[line.length - 1][0]) continue;
-      assert.ok(s[1] >= sky.y(s[0]) - 2.01, '山的笔触不落在山顶的轮廓以上');
+      // 高度按精确的插值比（按整数列查的话，数据段两头的那一列是空的）；颜料自己按整数列取轮廓，所以再让开半个单位
+      assert.ok(s[1] >= on(line, s[0]) - CRAG - 2 - 0.5, `山的笔触不落到轮廓外面去：${s[0].toFixed(1)}, ${s[1].toFixed(1)}，线在 ${on(line, s[0]).toFixed(1)}`);
       // 林线上下各让开几个像素（林子的上沿是毛的），只看靠上的那一截（山脚化进雾里，颜色发白）
       if (s[1] < wood.y(s[0]) - 4) rock.push(green(s));
       else if (i === 1 && s[1] > wood.y(s[0]) + 4 && s[1] < wood.y(s[0]) + 50) forest.push(green(s));
@@ -261,15 +295,17 @@ test('笔触清单：可复现，颜料落在该落的地方，山和河裁在�
   if (dark.length > 50) assert.ok(mean(lit) > mean(dark));
 });
 
-/** 记账的假画布：只数调用，检查参数都是数。 */
+/** 记账的假画布：数调用，检查参数都是数，并把每一次 moveTo 的位置记下来（用来比较两次画的是不是同一幅）。 */
 function fakeCtx() {
   const calls = {};
   const bad = [];
+  const trail = [];
   const fn = (name) => (...args) => {
     calls[name] = (calls[name] || 0) + 1;
     if (args.some((a) => typeof a === 'number' && !Number.isFinite(a))) bad.push(name);
+    if (name === 'moveTo') trail.push(args[0], args[1]);
   };
-  const ctx = { calls, bad };
+  const ctx = { calls, bad, trail };
   for (const k of ['save', 'restore', 'scale', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'stroke', 'fill', 'arc', 'clip', 'fillRect']) ctx[k] = fn(k);
   return ctx;
 }
@@ -292,38 +328,275 @@ test('落笔：一笔是一把笔毛；整幅画只用基本的绘图调用，�
   assert.equal(ctx.globalAlpha, 1);
 });
 
-test('报告页最上面是长卷；数据没变时重画页面不重画油画', async () => {
-  const files = syntheticExport(9);
-  const zip = new File([makeZip(files.map((f) => ({ name: `export/${f.name}`, data: Buffer.from(f.text) })))], 'x.zip');
+test('分帧画：每次画几笔都是同一幅；空画布就是整幅画的第一层；一遍之内从左往右', () => {
+  const m = scrollModel(fakeRes());
+  const plan = paintPlan(m);
+  const whole = fakeCtx();
+  paint(whole, plan, 1);
+  const parts = fakeCtx();
+  const p = painter(parts, plan, 1);
+  assert.equal(p.total, plan.layers.reduce((s, l) => s + l.strokes.length, 0));
+  assert.equal(p.done, false);
+  let steps = 1;
+  while (!p.step(137)) steps++;
+  assert.equal(steps, Math.ceil(p.total / 137));
+  assert.ok(p.done && p.painted === p.total);
+  assert.deepEqual(parts.calls, whole.calls);
+  assert.deepEqual(parts.trail, whole.trail, '分 137 笔一次画，和一口气画完，落笔的位置一模一样');
+  assert.equal(p.step(10), true, '画完以后再叫也没事');
+  assert.deepEqual(parts.calls, whole.calls);
+  // 空画布：只有底色那一层，和整幅画的第一层是同样的笔、同样的笔毛
+  const blank = blankPlan(frame());
+  assert.deepEqual(blank.frame, m.F);
+  assert.deepEqual(blank.layers, [plan.layers[0]]);
+  assert.equal(plan.layers[0].name, 'ground');
+  assert.equal(blank.bristleSeed, plan.bristleSeed);
+  const b = fakeCtx();
+  paint(b, blank, 1);
+  assert.ok(b.trail.length > 4000);
+  assert.deepEqual(whole.trail.slice(0, b.trail.length), b.trail, '整幅画开头的那些笔，就是空画布上的那些笔');
+  // 底色的笔够大够密：画框里每个 44×22 的格子里都落着一笔的中心附近
+  for (const s of blank.layers[0].strokes) assert.ok(s[3] >= 70 && s[4] >= 26);
+  assert.ok(blank.layers[0].strokes.length >= Math.floor(m.F.w / 44) * Math.floor(m.F.h / 22));
+  // 天的第一遍（大笔）：按横向 52 个单位一段，从左到右
+  const sky = plan.layers.find((l) => l.name === 'sky').strokes;
+  const firstPass = sky.slice(0, sky.findIndex((s) => s[4] < 12)).map((s) => Math.floor(s[0] / 52));
+  assert.ok(firstPass.length > 300);
+  for (let k = 1; k < firstPass.length; k++) assert.ok(firstPass[k] >= firstPass[k - 1], '一遍之内不回头');
+  assert.ok(firstPass.at(-1) - firstPass[0] >= 17, '从画框左边一直画到右边');
+});
+
+/**
+ * 给假页面配上记账的 canvas。页面的 HTML 换过以后，查到的是一张新的空 canvas；
+ * 被 replaceChild 留下的那张，下次查到的还是它。made 是先后造出来的全部 canvas。
+ */
+function canvasPage() {
   const page = fakePage();
-  // 给假页面配一张记账的 canvas：能认出“换回旧的”还是“画新的”
   const made = [];
+  let live = null;
+  let liveHtml = null;
   page.root.querySelector = function (sel) {
     if (sel !== 'canvas.scroll-paint') return null;
-    const k = this.innerHTML.match(/<canvas class="scroll-paint" data-key="(\d+)"/);
-    if (!k) return null;
-    if (this.kept && this.kept.dataset.key === k[1] && this.swapped) return this.kept;
+    const k = this.innerHTML.match(/<canvas class="scroll-paint" data-key="(\w+)"/);
+    if (!k) return (live = null);
+    if (live && liveHtml === this.innerHTML) return live;
     const ctx = fakeCtx();
-    const c = { dataset: { key: k[1] }, getContext: () => ctx, ctx, parentNode: { replaceChild: (old) => ((this.kept = old), (this.swapped = true)) } };
+    const c = { dataset: { key: k[1] }, getContext: () => ctx, ctx, parentNode: { replaceChild: (keep) => (live = keep) } };
     made.push(c);
+    live = c;
+    liveHtml = this.innerHTML;
     return c;
   };
+  return { page, made, live: () => live };
+}
+const exportZip = () => new File([makeZip(syntheticExport(9).map((f) => ({ name: `export/${f.name}`, data: Buffer.from(f.text) })))], 'x.zip');
+const paintedOnes = (made, blank) => made.filter((c) => (c.dataset.key === 'blank') === blank && c.ctx.calls.stroke > 0);
+
+test('首页是一张只刷了底色的空画布，读取中还是那一张；读入后在原地画出长卷，之后不重画', async () => {
+  const { page, made, live } = canvasPage();
   const app = createApp(page);
-  await app.load([zip]);
+  // 首页
+  let html = page.root.innerHTML;
+  assert.match(html, /<header class="top"><h1>路跑能力分析<\/h1><\/header>\s*<main class="landing enter">\s*<figure class="handscroll blank">/);
+  assert.match(html, /<div class="scroll-stage" data-act="pick"><canvas class="scroll-paint" data-key="blank" width="1040" height="506">/);
+  assert.match(html, /<p class="ask">把手表导出的文件拖到这里<\/p>/);
+  assert.ok(!html.includes('vista') && !html.includes('frontis'), '首页不再放温室');
+  assert.equal(made.length, 1);
+  const blank = made[0];
+  assert.ok(blank.width === 1040 && blank.height === 506);
+  const ground = blankPlan(frame()).layers[0].strokes.length;
+  assert.ok(blank.ctx.calls.stroke > ground * 5, '底色刷上了');
+  const blankStrokes = blank.ctx.calls.stroke;
+
+  await app.load([exportZip()]);
   assert.equal(app.state.phase, 'ready');
-  const html = page.root.innerHTML;
+  // 读取中页面重画了很多次，空画布一直是最初那一张，没有重刷
+  assert.ok(made.filter((c) => c.dataset.key === 'blank').length > 3, '读取中重画过好几次');
+  assert.deepEqual(paintedOnes(made, true), [blank]);
+  assert.equal(blank.ctx.calls.stroke, blankStrokes);
+  // 报告：长卷在同一个位置，画了一次
+  html = page.root.innerHTML;
   assert.match(html, /<main class="report">\s*<figure class="handscroll">/);
   assert.match(html, /<svg class="scroll-ink"/);
   assert.match(html, /山顶的轮廓<\/b>是当前能力/);
-  assert.ok(!html.includes('<svg class="vista"'), '报告页不再放温室的卷首图');
-  const first = made.filter((c) => c.ctx.calls.stroke > 0);
-  assert.equal(first.length, 1, '读入后画了一次');
-  assert.ok(first[0].width === 1040 && first[0].height === 506);
+  const done = paintedOnes(made, false);
+  assert.equal(done.length, 1, '读入后画了一次');
+  assert.equal(live(), done[0]);
+  assert.ok(done[0].width === 1040 && done[0].height === 506);
+  assert.deepEqual(done[0].ctx.trail.slice(0, blank.ctx.trail.length), blank.ctx.trail, '长卷是接着空画布的底色往上画的');
+  assert.equal(app.painting(), false, '没有 requestAnimationFrame 的环境里一口气画完');
   app.draw();
-  assert.equal(made.filter((c) => c.ctx.calls.stroke > 0).length, 1, '数据没变：把画好的那张换回去，不重画');
-  assert.ok(page.root.swapped);
-  // 首页还留着温室
-  const landing = fakePage();
-  createApp(landing);
-  assert.match(landing.root.innerHTML, /<svg class="vista"/);
+  app.actions.toggle({ k: 'back' });
+  assert.equal(paintedOnes(made, false).length, 1, '数据没变：把画好的那张留下，不重画');
+  assert.equal(live(), done[0]);
+
+  // 墨线开关：关掉以后画上只剩画，不重画油画；再点一次开回来
+  assert.match(html, /<label class="switch"[^>]*><input type="checkbox" data-act="ink" checked><i><\/i>墨线<\/label>/);
+  assert.ok(html.includes('<div class="scroll-stage">'));
+  page.click(/<input[^>]*data-act="ink"[^>]*>/);
+  assert.equal(app.state.ink, false);
+  html = page.root.innerHTML;
+  assert.ok(html.includes('<div class="scroll-stage no-ink">'));
+  assert.match(html, /<input type="checkbox" data-act="ink"><i>/);
+  assert.equal(live(), done[0]);
+  page.click(/<input[^>]*data-act="ink"[^>]*>/);
+  assert.equal(app.state.ink, true);
+  assert.ok(page.root.innerHTML.includes('<div class="scroll-stage">'));
+
+  // 换数据：读取中又回到空画布（新刷一张）
+  const loading = render({ ...app.state, phase: 'loading', progress: { done: 3, total: 27, name: 'a.tcx' } });
+  assert.match(loading, /<main class="landing">\s*<figure class="handscroll blank">\s*<div class="scroll-stage"><canvas class="scroll-paint" data-key="blank"/);
+  assert.match(loading, /正在读取 3 \/ 27/);
+  assert.match(loading, /<div style="width:11%">/);
+});
+
+test('有 requestAnimationFrame 时长卷是一帧一帧画出来的；换了数据，上一幅就停下', async () => {
+  const { page, made } = canvasPage();
+  const queue = [];
+  page.window.requestAnimationFrame = (fn) => queue.push(fn);
+  const app = createApp(page);
+  assert.equal(queue.length, 0, '首页的空画布是直接刷好的');
+  await app.load([exportZip()]);
+  const [c] = paintedOnes(made, false);
+  const plan = paintPlan(app.state.scroll);
+  const ground = fakeCtx();
+  paint(ground, blankPlan(frame()), 1);
+  // 刚读入：只有底色，和首页一样
+  assert.deepEqual(c.ctx.trail, ground.trail);
+  assert.equal(app.painting(), true);
+  assert.equal(queue.length, 1);
+  // 画上十帧：天开始出来了，还没画完；这期间重画页面，画的还是这一张
+  for (let k = 0; k < 10; k++) queue.shift()();
+  assert.ok(c.ctx.trail.length > ground.trail.length);
+  app.draw();
+  assert.equal(paintedOnes(made, false).length, 1);
+  assert.equal(app.painting(), true);
+  let frames = 10;
+  while (queue.length) (queue.shift()(), frames++);
+  assert.ok(frames >= 100 && frames <= 141, `${frames} 帧`);
+  assert.equal(app.painting(), false);
+  const whole = fakeCtx();
+  paint(whole, plan, 1);
+  assert.deepEqual(c.ctx.trail, whole.trail, '一帧一帧画完，和一口气画完是同一幅');
+  assert.deepEqual(c.ctx.calls, whole.calls);
+
+  // 重新计算：新的一幅开始画；把它停在半路再算一次，旧的那幅不再往下画
+  app.state.settings.hrMax = '190';
+  await app.actions.recompute();
+  const second = paintedOnes(made, false).at(-1);
+  assert.notEqual(second, c);
+  for (let k = 0; k < 5; k++) queue.shift()();
+  const sofar = second.ctx.calls.stroke;
+  app.state.settings.hrMax = '195';
+  await app.actions.recompute();
+  const third = paintedOnes(made, false).at(-1);
+  assert.notEqual(third, second);
+  while (queue.length) queue.shift()();
+  assert.equal(second.ctx.calls.stroke, sofar, '上一幅停下了');
+  assert.equal(third.ctx.calls.save, third.ctx.calls.restore, '新的一幅画完了');
+  assert.equal(app.painting(), false);
+
+  // 用户要求减少动态效果：一口气画完
+  const calm = canvasPage();
+  const q2 = [];
+  calm.page.window.requestAnimationFrame = (fn) => q2.push(fn);
+  calm.page.window.matchMedia = (q) => ({ matches: q.includes('reduce') });
+  const app2 = createApp(calm.page);
+  await app2.load([exportZip()]);
+  assert.equal(q2.length, 0);
+  assert.equal(app2.painting(), false);
+  const [c2] = paintedOnes(calm.made, false);
+  assert.equal(c2.ctx.calls.save, c2.ctx.calls.restore);
+});
+
+test('传统图表：同一份坐标，画成线、点、面积；位置和油画模式的读数一模一样', () => {
+  const m = scrollModel(fakeRes());
+  const svg = plainSvg(m);
+  assert.ok(!/NaN|undefined/.test(svg));
+  assert.match(svg, /^<svg class="scroll-plain" viewBox="0 0 1040 506"/);
+  const lines = (cls) => [...svg.match(new RegExp(`<g class="line ${cls}"[^>]*>(.*?)</g>`, 's'))[1].matchAll(/points="([^"]+)"/g)].map((x) => x[1].split(' ').map((q) => q.split(',').map(Number)));
+  // 两条能力线就是模型里的山顶和林线；周跑量那条线就是河的远岸
+  for (const [cls, src] of [['ability', m.skyline], ['aerobic', m.front]]) {
+    const got = lines(cls);
+    assert.equal(got.length, src.length);
+    got.forEach((line, i) => line.forEach(([x, y], k) => (near(x, src[i][k][0], 0.051), near(y, src[i][k][1], 0.051))));
+  }
+  const km = svg.match(/<polyline class="line km" points="([^"]+)"/)[1].split(' ').map((q) => q.split(',').map(Number));
+  km.forEach(([x, y], k) => (near(x, m.bank[k][0], 0.051), near(y, m.bank[k][1], 0.051)));
+  // 线不过滤镜；垫在底下的淡彩才过，走的是同一组坐标
+  const wash = svg.match(/<g class="wash" filter="url\(#pgplain\)">(.*?)<\/g>/s)[1];
+  assert.ok(!/filter=/.test(svg.replace(/<g class="wash".*?<\/g>/s, '')));
+  assert.equal((wash.match(/<polyline/g) || []).length, m.skyline.length + m.front.length + 1);
+  assert.equal((wash.match(/<polygon/g) || []).length, m.skyline.length + 1, '两条线之间的色带各一块，周跑量的面积一块');
+  // 每个给得出估计的周在能力线上有一个小点
+  const wd = [...svg.match(/<g class="weekdots"[^>]*>(.*?)<\/g>/s)[1].matchAll(/cx="([\d.]+)" cy="([\d.]+)"/g)].map((x) => [+x[1], +x[2]]);
+  assert.equal(wd.length, m.weeks.length);
+  wd.forEach(([x, y], k) => (near(x, m.weeks[k].x, 0.051), near(y, m.weeks[k].y, 0.051)));
+  // 每次路跑一个圆点：位置就是花的位置；面积跟着距离走；心率高的红、低的蓝
+  const dots = [...svg.matchAll(/<circle class="run( slow)?" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((x) => ({ slow: !!x[1], x: +x[2], y: +x[3], r: +x[4], c: x[5] }));
+  assert.equal(dots.length, m.flowers.length);
+  for (const f of m.flowers) {
+    const d = dots.find((q) => Math.abs(q.x - f.x) < 0.051 && Math.abs(q.y - f.y) < 0.051);
+    assert.ok(d, `找不到 ${f.id} 的圆点`);
+    near(d.r, dotRadius(f.r), 0.051);
+    assert.equal(d.slow, f.clipped);
+  }
+  near(dotRadius(2.6 + 1.9 * Math.sqrt(10)), 5.09, 0.01, '10 公里的点');
+  near((dotRadius(2.6 + 1.9 * Math.sqrt(20)) - 1) ** 2 / (dotRadius(2.6 + 1.9 * Math.sqrt(5)) - 1) ** 2, 4, 1e-9, '距离 4 倍，面积 4 倍');
+  const rgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+  const hot = rgb(dots.find((q) => Math.abs(q.x - m.flowers.find((f) => f.id === 'r15').x) < 0.051).c);
+  const cool = rgb(dots.find((q) => Math.abs(q.x - m.flowers.find((f) => f.id === 'r20').x) < 0.051).c);
+  assert.ok(hot[0] > cool[0] && hot[2] < cool[2], '心率高的偏红，低的偏蓝');
+  // 数据不足的那几周：上面那条图里一块灰底，正好盖着起雾的区间
+  const gaps = [...svg.matchAll(/<rect class="gap" x="([\d.]+)" y="10" width="([\d.]+)"/g)].map((x) => [+x[1], +x[1] + +x[2]]);
+  assert.equal(gaps.length, m.fog.filter(([a, b]) => b - a > 6).length);
+  const big = m.fog.find(([a]) => a > m.left + 50);
+  assert.ok(gaps.some(([a, b]) => Math.abs(a - big[0]) < 0.11 && Math.abs(b - big[1]) < 0.11));
+  // 网格对着左边的刻度；东西都裁在画框里；页面上 id 不撞
+  for (const v of m.vdot.ticks) assert.ok(svg.includes(`y1="${Math.round(m.vdot.y(v) * 10) / 10}" y2="${Math.round(m.vdot.y(v) * 10) / 10}"`), `VDOT ${v} 的横线`);
+  assert.match(svg, /<clipPath id="plainclip"><rect x="50" y="10" width="978" height="462"\/><\/clipPath>/);
+  const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((x) => x[1]);
+  assert.deepEqual(ids.sort(), ['pgplain', 'plainclip']);
+});
+
+test('“传统图表”开关：换成图表，油画留在原地不重画；游标、点选照旧；再点一次回到油画', async () => {
+  const { page, made, live } = canvasPage();
+  const app = createApp(page);
+  await app.load([exportZip()]);
+  let html = page.root.innerHTML;
+  assert.match(html, /<label class="switch"[^>]*><input type="checkbox" data-act="plain"><i><\/i>传统图表<\/label><label class="switch"[^>]*><input type="checkbox" data-act="ink" checked>/);
+  assert.ok(!html.includes('scroll-plain'));
+  const canvas = live();
+  const strokes = canvas.ctx.calls.stroke;
+
+  page.click(/<input[^>]*data-act="plain"[^>]*>/);
+  assert.equal(app.state.plain, true);
+  html = page.root.innerHTML;
+  assert.match(html, /<div class="scroll-stage plain"><canvas class="scroll-paint"[^>]*><\/canvas><svg class="scroll-plain"/);
+  assert.match(html, /<\/svg><svg class="scroll-ink"/, '读数层叠在图表上面');
+  assert.match(html, /<input type="checkbox" data-act="plain" checked><i>/);
+  assert.ok(!html.includes('data-act="ink"'), '图表模式下没有墨线可关');
+  assert.match(html, /墨色的粗线<\/b>是当前能力/);
+  assert.ok(!html.includes('山顶的轮廓'), '读法换成图表的');
+  assert.equal(live(), canvas, '还是那张画好的 canvas');
+  assert.equal(canvas.ctx.calls.stroke, strokes, '没有重画');
+  assert.equal(paintedOnes(made, false).length, 1);
+  // 图表模式下点一周、点一次跑步，和油画模式一样
+  const weeks = [...html.matchAll(/<rect[^>]*data-act="cursor" data-i="(\d+)"/g)].map((x) => Number(x[1]));
+  page.click(new RegExp(`<rect[^>]*data-act="cursor" data-i="${weeks[0]}"[^>]*>`));
+  assert.equal(app.state.report.cursorIndex, weeks[0]);
+  assert.equal(page.root.innerHTML.match(/<g class="cursors">.*?<\/g>/s)[0].match(/<line /g).length, 2);
+  page.click(/<circle[^>]*data-act="detail" data-id="[^"]+"[^>]*>/);
+  assert.match(page.root.innerHTML, /<div class="detail">/);
+  // 关了墨线再进图表模式：图表不受墨线开关影响；回到油画，墨线还是关着的
+  page.click(/<input[^>]*data-act="plain"[^>]*>/);
+  assert.equal(app.state.plain, false);
+  page.click(/<input[^>]*data-act="ink"[^>]*>/);
+  page.click(/<input[^>]*data-act="plain"[^>]*>/);
+  assert.ok(page.root.innerHTML.includes('<div class="scroll-stage plain">'));
+  page.click(/<input[^>]*data-act="plain"[^>]*>/);
+  html = page.root.innerHTML;
+  assert.ok(html.includes('<div class="scroll-stage no-ink">') && !html.includes('scroll-plain'));
+  assert.equal(live(), canvas);
+  assert.equal(canvas.ctx.calls.stroke, strokes, '来回切了几次，油画一笔没重画');
 });

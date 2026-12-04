@@ -34,6 +34,8 @@ test('首页：拖放区和选择按钮', () => {
   assert.match(html, /data-act="pick"/);
   assert.match(html, /id="file-input"/);
   assert.match(html, /方法和依据/);
+  // 读不出东西时，提示写在画布下面（转义过）
+  assert.match(render({ phase: 'error', error: '没有找到 <TCX> 文件' }), /<p class="error">没有找到 &lt;TCX&gt; 文件<\/p>/);
 });
 
 test('载入 zip → 分析 → 报告；挪游标、设对照、看单次、翻到背面排除段落、改设置', async () => {

@@ -11,11 +11,8 @@ import { abilityChart, strideStrip } from './plots.js';
 import { pace, duration, fixed, distance, effortName } from '../core/format.js';
 import { HR_GRID, hrPaceCurve, runDetail, KIND_LABEL } from '../core/report.js';
 import { BAND } from '../core/analysis.js';
-import { frontispiece } from './ornaments.js';
-import { scrollSvg } from './paint/scroll.js';
-
-/** 卷首图。进场动画由外层的 .enter 决定，只有首页带。 */
-const frontis = (caption) => `<figure class="frontis">${frontispiece()}<figcaption>${caption}</figcaption></figure>`;
+import { scrollSvg, frame, SIZE } from './paint/scroll.js';
+import { plainSvg } from './paint/plain.js';
 
 const DAY = 86400e3;
 const paceFmt = (s) => {
@@ -49,15 +46,27 @@ export function render(state) {
 const fileInputs = () =>
   '<input type="file" id="file-input" accept=".zip,.tcx" multiple hidden>' + '<input type="file" id="dir-input" webkitdirectory multiple hidden>';
 
+/**
+ * 首页和读取中：一张只刷了底色的空画布，和报告里的长卷在同一个位置、一样大——读入以后，画就在原地画出来。
+ * inner 是叠在画布正中的那几行字；pick 为真时整张画布都能点（选文件）。拖文件上来在整个页面上都接得住。
+ */
+function blankStage(inner, pick) {
+  const F = frame();
+  return `<figure class="handscroll blank">
+  <div class="scroll-stage"${pick ? ' data-act="pick"' : ''}><canvas class="scroll-paint" data-key="blank" width="${SIZE.W}" height="${SIZE.H}"></canvas><svg class="scroll-ink" viewBox="0 0 ${SIZE.W} ${SIZE.H}" width="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="frame" x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/></svg><div class="invite">${inner}</div></div>
+  <figcaption>读入以后，这张画布上会画出你的全部路跑：山是能力，花是每一次跑步，河是跑量。</figcaption>
+</figure>`;
+}
+
 function renderLanding(state) {
-  return `<main class="landing enter">
-  ${frontis('卷首 · 温室、园圃与标本')}
-  <h1>路跑能力分析</h1>
-  <p>读入手表导出的 TCX（高驰导出的 zip 包可以直接用），分析不同时期各心率能跑多快，并预测各距离的成绩。数据只在本机浏览器里处理，不上传。</p>
-  <div class="drop" data-act="pick">
-    <p><strong>把 zip 或 TCX 文件拖到这里</strong></p>
+  return `<header class="top"><h1>路跑能力分析</h1></header>
+<main class="landing enter">
+  ${blankStage(
+    `<p class="ask">把手表导出的文件拖到这里</p>
     <p><button type="button" data-act="pick">选择 zip / TCX 文件</button> <button type="button" data-act="pick-dir">选择文件夹</button></p>
-  </div>
+    <p class="hint">高驰导出的 zip 包可以直接用，也可以选若干 .tcx 或整个文件夹。数据只在本机浏览器里处理，不上传。</p>`,
+    true,
+  )}
   ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
   ${fileInputs()}
   <section class="about">${methodsHtml()}</section>
@@ -66,10 +75,16 @@ function renderLanding(state) {
 
 function renderLoading(state) {
   const p = state.progress || { done: 0, total: 0, name: '' };
-  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-  return `<main class="landing"><h1>路跑能力分析</h1>
-  <p>${p.stage === 'analyze' ? '正在拟合心率模型、计算各时期指标……' : `正在读取 ${p.done} / ${p.total}：${esc(p.name || '')}`}</p>
-  <div class="progress"><div style="width:${pct}%"></div></div></main>`;
+  const pct = p.stage === 'analyze' ? 100 : p.total ? Math.round((p.done / p.total) * 100) : 0;
+  return `<header class="top"><h1>路跑能力分析</h1></header>
+<main class="landing">
+  ${blankStage(
+    `<p class="ask">${p.stage === 'analyze' ? '正在拟合心率模型、计算各时期指标……' : `正在读取 ${p.done} / ${p.total}`}</p>
+    <div class="progress"><div style="width:${pct}%"></div></div>
+    <p class="hint">${p.stage === 'analyze' ? '算完就开始画。' : esc(p.name || '')}</p>`,
+    false,
+  )}
+</main>`;
 }
 
 function renderReport(state) {
@@ -134,17 +149,28 @@ function scrollHtml(state) {
     return { x: m.X(p.endMs), y: m.vdot.y(p.vdot), color: r.color, label: `${r.name} ${fixed(p.vdot)}` };
   });
   const chip = (inner) => `<svg width="30" height="16" aria-hidden="true">${inner}</svg>`;
-  const items = [
-    [chip(`<path d="M15 1V15" stroke="${REF}" stroke-width="1.6"/><circle cx="15" cy="6" r="3" fill="#fbf8f1" stroke="${REF}" stroke-width="1.5"/>`), '<b>竖线</b>是游标，停在哪一周，下面的内容就是哪一周的。点画上别的地方，游标就过去，并和“现在”并排比。'],
+  const plain = state.plain === true;
+  // 传统模式下的读法：同样的数据，换成线、点、面积
+  const plainItems = [
+    [chip(`<path d="M15 1V15" stroke="${REF}" stroke-width="1.6"/><circle cx="15" cy="6" r="3" fill="#fbf8f1" stroke="${REF}" stroke-width="1.5"/>`), '<b>竖线</b>是游标，停在哪一周，下面的内容就是哪一周的。在图上点一下，或按住左右拖，游标就过去，并和“现在”并排比。'],
+    [chip(`<path d="M1 12L9 6L17 8L29 3" fill="none" stroke="${INK}" stroke-width="2.3"/>`), '<b>墨色的粗线</b>是当前能力（VDOT），越高越强，刻度在左边。每个小点是一周。'],
+    [chip(`<path d="M1 6L9 4L17 5L29 2L29 9L17 11L9 10L1 13Z" fill="${VIOLET}" fill-opacity=".24"/><path d="M1 13L9 10L17 11L29 9" fill="none" stroke="${LEAF}" stroke-width="1.5"/>`), '<b>绿线</b>是只凭心率推算的有氧能力。它和粗线之间的<b>色带</b>，是近 12 周实跑出的成绩比心率推算高出来的部分。'],
+    [chip('<circle cx="6" cy="9" r="2.6" fill="#3558d2"/><circle cx="15" cy="7" r="4" fill="#a652c6"/><circle cx="25" cy="9" r="3" fill="#e8391a"/>'), '<b>每个圆点</b>是一次路跑：位置越高配速越快，点越大跑得越远，从蓝到红是心率从低到高。点一个看那次跑步。'],
+    [chip(`<path d="M1 9Q8 4 15 8T29 6V15H1Z" fill="${GLASS}" fill-opacity=".27"/><path d="M1 9Q8 4 15 8T29 6" fill="none" stroke="${GLASS}" stroke-width="1.6"/>`), '<b>最下面的蓝色面积</b>是近 8 周的平均周跑量。'],
+    [chip('<rect x="1" y="2" width="28" height="12" fill="#f4efe2"/>'), '<b>灰底</b>的地方是那几周跑得太少，估不出能力。'],
+  ];
+  const items = plain ? plainItems : [
+    [chip(`<path d="M15 1V15" stroke="${REF}" stroke-width="1.6"/><circle cx="15" cy="6" r="3" fill="#fbf8f1" stroke="${REF}" stroke-width="1.5"/>`), '<b>竖线</b>是游标，停在哪一周，下面的内容就是哪一周的。在画上点一下，或按住左右拖，游标就过去，并和“现在”并排比。'],
     [chip('<path d="M1 15L8 5L17 7L29 2V15Z" fill="#c3b4d8"/><path d="M1 15L8 5L17 7L29 2" fill="none" stroke="#3a3560" stroke-width="1.5"/>'), '<b>山顶的轮廓</b>是当前能力（VDOT），越高越强，刻度在左边。'],
     [chip('<path d="M1 15L8 5L17 7L29 2V15Z" fill="#c3b4d8"/><path d="M1 15L8 10L17 11L29 8V15Z" fill="#5fa67c"/><path d="M1 15L8 10L17 11L29 8" fill="none" stroke="#1f4d3d" stroke-width="1"/>'), '<b>林线</b>是只凭心率推算的有氧能力：林子长到这个高度为止。林线以上露着山岩的那一截，是近 12 周实跑出的成绩比心率推算高出来的部分。'],
     [chip('<circle cx="6" cy="9" r="3.4" fill="#3558d2"/><circle cx="15" cy="7" r="4.4" fill="#a652c6"/><circle cx="25" cy="9" r="3" fill="#e8391a"/>'), '<b>每朵花</b>是一次路跑：位置越高配速越快，花越大跑得越远，从蓝到红是心率从低到高。点一朵看那次跑步。'],
     [chip('<path d="M1 9Q8 4 15 8T29 6V15H1Z" fill="#6f9fdc"/><path d="M1 9Q8 4 15 8T29 6" fill="none" stroke="#1f4a66" stroke-width="1.2"/>'), '<b>河</b>是近 8 周的平均周跑量，河面越宽跑得越多。'],
     [chip('<rect x="1" y="2" width="13" height="12" fill="#f6e8c6"/><rect x="16" y="2" width="13" height="12" fill="#dfe1ee"/>'), '<b>天色</b>跟着季节走，夏天暖、冬天冷（天热时同样的配速心率会偏高）。<b>起雾</b>的地方是那几周跑得太少，估不出能力。'],
   ];
+  // （上面这一组是油画模式的读法）
   return `<figure class="handscroll">
-  <div class="scroll-stage"><canvas class="scroll-paint" data-key="${esc(state.scrollKey ?? '')}" width="${m.W}" height="${m.H}"></canvas>${scrollSvg(m, marks)}</div>
-  <figcaption><p class="scroll-title">${m.runs} 次路跑，${esc(m.from)} 至 ${esc(m.to)}　·　时间从左往右</p>
+  <div class="scroll-stage${plain ? ' plain' : state.ink === false ? ' no-ink' : ''}"><canvas class="scroll-paint" data-key="${esc(state.scrollKey ?? '')}" width="${m.W}" height="${m.H}"></canvas>${plain ? plainSvg(m) : ''}${scrollSvg(m, marks)}</div>
+  <figcaption><p class="scroll-title">${m.runs} 次路跑，${esc(m.from)} 至 ${esc(m.to)}　·　时间从左往右<label class="switch" title="同样的数据，不画成风景，画成普通的图表：能力是线，每次路跑是圆点，周跑量是面积"><input type="checkbox" data-act="plain"${plain ? ' checked' : ''}><i></i>传统图表</label>${plain ? '' : `<label class="switch" title="墨线是压在画上的准确读数：山顶、林线、河岸、游标。关掉只看画"><input type="checkbox" data-act="ink"${state.ink === false ? '' : ' checked'}><i></i>墨线</label>`}</p>
   <ul class="scroll-key">${items.map(([c, t]) => `<li>${c}<span>${t}</span></li>`).join('')}</ul></figcaption>
 </figure>`;
 }

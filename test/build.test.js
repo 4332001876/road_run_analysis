@@ -56,7 +56,7 @@ test('产物冒烟：不开浏览器，把打包后的脚本跑起来，喂一�
   vm.runInNewContext(built.js, ctx);
   const app = page.window.__roadrun;
   assert.ok(app, '脚本应当把应用挂到 window.__roadrun');
-  assert.match(page.root.innerHTML, /把 zip 或 TCX 文件拖到这里/);
+  assert.match(page.root.innerHTML, /把手表导出的文件拖到这里/);
   const files = syntheticExport(6).map((f) => ({ name: f.name, data: Buffer.from(f.text) }));
   const zip = new File([makeZip(files)], 'export.zip');
   page.listeners.change({ target: { id: 'file-input', files: [zip] } });

@@ -13,7 +13,7 @@
 // 半透明的只有天上的笔触和云、地上的影子、温室的玻璃（玻璃后面是它自己的室内）。
 // 这张图在页面上只出现一次，所以可以用带 id 的渐变和裁切，id 都以 vz- 开头。
 
-import { PAPER, INK, LEAF_B, LEAF_C, RED, BLUE, GOLD, VIOLET, f, rng, mix, poly, blob, daub, svg } from './kit.js';
+import { PAPER, INK, LEAF_B, LEAF_C, RED, BLUE, GOLD, VIOLET, f, rng, mix, poly, blob, daub, svg } from '../../src/ui/art/kit.js';
 import { camera, SUN, shadowOf, hull } from './space.js';
 import { glasshouse } from './glasshouse.js';
 import { tree, canopy, palette } from './foliage.js';

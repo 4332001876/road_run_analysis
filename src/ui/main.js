@@ -4,10 +4,10 @@ import { loadInputs } from '../core/files.js';
 import { analyze } from '../core/analysis.js';
 import { buildReport, latestPoint } from '../core/report.js';
 import { render } from './view.js';
-import { frontispiece } from './ornaments.js';
-import { scrollModel } from './paint/scroll.js';
-import { paintPlan } from './paint/strokes.js';
-import { paint } from './paint/brush.js';
+import { scrollModel, frame, SIZE, weekAt } from './paint/scroll.js';
+import { droppedFiles } from './drop.js';
+import { paintPlan, blankPlan } from './paint/strokes.js';
+import { painter } from './paint/brush.js';
 
 const later = (fn) => new Promise((resolve, reject) => setTimeout(() => Promise.resolve().then(fn).then(resolve, reject), 0));
 
@@ -29,43 +29,63 @@ export function createApp({ window, document }) {
     ref: null,
     // 哪些折叠着的部分是打开的
     open: { strips: false, back: false },
+    // 长卷上的墨线（准确读数）开着没有
+    ink: true,
+    // 长卷是不是换成了传统图表（同样的数据、同样的坐标，画成线、点、面积）
+    plain: false,
     scroll: null,
     scrollKey: 0,
     detailId: null,
     filter: 'road',
   };
 
+  // 正在一笔一笔画着的那幅画。换了一幅，就把上一幅停下
+  let job = null;
+
   const draw = () => {
     const html = render(state);
-    // 卷首图有几十万个字符，而且永远是同一张：页面上已经有一张的话就把那个节点留下来，
-    // 新 HTML 里先放一个空壳再换回去。这样每次点击不必重新解析它，上面的动画也不会从头开始。
-    const kept = root.querySelector('svg.vista');
-    // 长卷的油画也一样：数据没变就把画好的那张 canvas 留下，不重画
+    // 画好的（或正在画的）那张 canvas：页面重画以后要的还是同一幅（data-key 相同），就把它留下，不重画
     const painted = root.querySelector('canvas.scroll-paint');
-    const art = frontispiece();
-    if (kept && html.includes(art)) {
-      root.innerHTML = html.replace(art, '<svg class="vista"></svg>');
-      const shell = root.querySelector('svg.vista');
-      if (shell && shell.parentNode) shell.parentNode.replaceChild(kept, shell);
-    } else {
-      root.innerHTML = html;
-    }
+    root.innerHTML = html;
     const canvas = root.querySelector('canvas.scroll-paint');
-    if (canvas && state.scroll) {
-      if (painted && painted.dataset && painted.dataset.key === canvas.dataset.key && canvas.parentNode) canvas.parentNode.replaceChild(painted, canvas);
-      else paintScroll(canvas);
-    }
+    if (!canvas) return;
+    if (painted && painted.dataset && painted.dataset.key === canvas.dataset.key && canvas.parentNode) canvas.parentNode.replaceChild(painted, canvas);
+    else startPainting(canvas);
   };
 
-  /** 在一张空 canvas 上把长卷画出来。画布的像素数按屏幕的像素比放大（最多 2 倍），线才不糊。 */
-  function paintScroll(canvas) {
+  /**
+   * 在一张空 canvas 上开始画。首页和读取中画的是只刷了底色的空画布；有了数据就画长卷。
+   * 画布的像素数按屏幕的像素比放大（最多 2 倍），线才不糊。
+   * 长卷是一帧一帧画出来的（约 140 帧，两秒多）：先刷底，然后天、山、雾、田、河、岸、花，每一遍从左往右。
+   * 每帧画固定的笔数，不看时钟，所以快慢机器上画出来的是同一幅；也不会把页面卡住一整秒。
+   * 用户要求“减少动态效果”，或者环境里没有 requestAnimationFrame（测试），就一口气画完。
+   */
+  function startPainting(canvas) {
+    if (job) job.cancelled = true;
+    job = null;
     const ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return;
-    const m = state.scroll;
+    const m = state.phase === 'ready' ? state.scroll : null;
     const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    canvas.width = Math.round(m.W * scale);
-    canvas.height = Math.round(m.H * scale);
-    paint(ctx, paintPlan(m), scale);
+    canvas.width = Math.round((m ? m.W : SIZE.W) * scale);
+    canvas.height = Math.round((m ? m.H : SIZE.H) * scale);
+    const plan = m ? paintPlan(m) : blankPlan(frame());
+    const p = painter(ctx, plan, scale);
+    const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!m || calm || typeof window.requestAnimationFrame !== 'function') {
+      p.step();
+      return;
+    }
+    // 底色那一层马上刷好：和首页的空画布一模一样，所以看上去是在同一张画布上接着画
+    p.step(plan.layers[0].strokes.length);
+    const mine = (job = { cancelled: false, done: false });
+    const per = Math.ceil(p.total / 140);
+    const tick = () => {
+      if (mine.cancelled) return;
+      if (p.step(per)) mine.done = true;
+      else window.requestAnimationFrame(tick);
+    };
+    window.requestAnimationFrame(tick);
   }
 
   function analysisOptions() {
@@ -156,7 +176,7 @@ export function createApp({ window, document }) {
     return !!(p && p.ok && Number.isFinite(p.vdot));
   };
   function moveCursor(i) {
-    if (!usable(i)) return;
+    if (!usable(i) || i === state.report.cursorIndex) return;
     state.cursor = i === latestPoint(state.res.timeline) ? null : i;
     rebuild();
     draw();
@@ -193,6 +213,16 @@ export function createApp({ window, document }) {
       state.open[data.k] = !state.open[data.k];
       draw();
     },
+    // 墨线开关：关掉只看画
+    ink: () => {
+      state.ink = !state.ink;
+      draw();
+    },
+    // 传统图表开关。油画还留在原地（只是看不见），所以切回来不用重画
+    plain: () => {
+      state.plain = !state.plain;
+      draw();
+    },
     exclude: (data) => {
       if (!state.settings.excludeEfforts.includes(data.key)) state.settings.excludeEfforts.push(data.key);
       return runAnalysis();
@@ -227,16 +257,74 @@ export function createApp({ window, document }) {
     const t = ev.target;
     if (t && (t.id === 'file-input' || t.id === 'dir-input')) load(t.files);
   });
+
+  // ── 拖文件进来 ──
+  // 整个页面都接得住（样式表里 #app 至少有一屏高，所以页面空白处也算）。
+  // 拖着文件经过页面时画布亮一圈，知道松手有用；文件夹也可以拖（droppedFiles 会走进去）。
+  const carriesFiles = (ev) => {
+    const types = ev.dataTransfer && ev.dataTransfer.types;
+    return !types || Array.from(types).includes('Files');
+  };
+  const dropping = (on) => {
+    if (root.classList) root.classList.toggle('dropping', on);
+  };
   root.addEventListener('dragover', (ev) => {
+    if (!carriesFiles(ev)) return;
     ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+    dropping(true);
+  });
+  root.addEventListener('dragleave', (ev) => {
+    // 只有拖出了窗口才算离开；在页面里的元素之间挪动不算
+    if (!ev.relatedTarget) dropping(false);
   });
   root.addEventListener('drop', (ev) => {
     ev.preventDefault();
-    if (ev.dataTransfer && ev.dataTransfer.files) load(ev.dataTransfer.files);
+    dropping(false);
+    if (!ev.dataTransfer) return;
+    droppedFiles(ev.dataTransfer).then(load, (e) => {
+      state.phase = state.res ? 'ready' : 'error';
+      state.error = `读不出拖进来的东西：${e && e.message ? e.message : e}`;
+      state.note = state.res ? state.error : '';
+      draw();
+    });
   });
 
+  // ── 拖游标 ──
+  // 在画上按住往左右拖，游标跟着走到指针底下最近的那一周。
+  // 每挪一周整页都会重画，按下去的那个元素早就换掉了，所以不认元素，只看指针在画上的横向位置。
+  let dragging = false;
+  const weekUnder = (ev) => {
+    const ink = root.querySelector('svg.scroll-ink');
+    const box = ink && ink.getBoundingClientRect ? ink.getBoundingClientRect() : null;
+    if (!box || !(box.width > 0) || !state.scroll) return -1;
+    return weekAt(state.scroll, ((ev.clientX - box.left) / box.width) * state.scroll.W);
+  };
+  root.addEventListener('pointerdown', (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-act="cursor"]') : null;
+    if (!el || (ev.button !== undefined && ev.button !== 0)) return;
+    dragging = true;
+    if (ev.preventDefault) ev.preventDefault(); // 拖的时候不要选中页面上的字
+    moveCursor(Number(el.dataset.i));
+  });
+  root.addEventListener('pointermove', (ev) => {
+    if (!dragging) return;
+    // 在页面外面松了手，回来时已经没有按着了
+    if (ev.buttons === 0) {
+      dragging = false;
+      return;
+    }
+    const i = weekUnder(ev);
+    if (i >= 0) moveCursor(i);
+  });
+  const stopDragging = () => {
+    dragging = false;
+  };
+  root.addEventListener('pointerup', stopDragging);
+  root.addEventListener('pointercancel', stopDragging);
+
   draw();
-  const app = { state, load, actions, draw };
+  const app = { state, load, actions, draw, painting: () => !!(job && !job.done && !job.cancelled) };
   window.__roadrun = app;
   return app;
 }

@@ -1,15 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inside, chain } from '../src/ui/art/kit.js';
-import { camera, hull, area, SUN, shadowOf } from '../src/ui/art/space.js';
-import { vaultBlock, glasshouse } from '../src/ui/art/glasshouse.js';
-import { tree } from '../src/ui/art/foliage.js';
-import { person } from '../src/ui/art/figures.js';
-import { layout } from '../src/ui/art/scene.js';
-import { frontispiece } from '../src/ui/ornaments.js';
-import { createApp } from '../src/ui/main.js';
+import { camera, hull, area, SUN, shadowOf } from '../spare/art/space.js';
+import { vaultBlock, glasshouse } from '../spare/art/glasshouse.js';
+import { tree } from '../spare/art/foliage.js';
+import { person } from '../spare/art/figures.js';
+import { layout } from '../spare/art/scene.js';
 
-// 卷首远景的透视、遮挡和布置。都是几何关系，不开浏览器。
+// 备用的卷首远景（spare/，不进成品）的透视、遮挡和布置。都是几何关系，不开浏览器。
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
@@ -153,25 +151,4 @@ test('人：按尺度缩放，可以朝左或朝右', () => {
   assert.match(a, /^<g transform="translate\(100 300\) scale\(0\.800 0\.800\)">/);
   assert.match(b, /scale\(-0\.800 0\.800\)/);
   assert.ok(a.includes('#ffeedd'));
-});
-
-test('整页重画时，卷首图的节点留着不动，不重新解析', () => {
-  const swaps = [];
-  const kept = { name: 'old' };
-  const shell = { parentNode: { replaceChild: (n, o) => swaps.push([n, o]) } };
-  const root = {
-    innerHTML: '',
-    addEventListener() {},
-    querySelector(sel) {
-      if (sel !== 'svg.vista') return null;
-      if (this.innerHTML.includes('<svg class="vista"></svg>')) return shell;
-      return this.innerHTML.includes('<svg class="vista"') ? kept : null;
-    },
-  };
-  const app = createApp({ window: {}, document: { getElementById: () => root } });
-  assert.ok(root.innerHTML.includes(frontispiece()), '第一次画是整张图');
-  app.draw();
-  assert.equal(root.innerHTML.includes(frontispiece()), false, '第二次只放一个空壳');
-  assert.ok(root.innerHTML.includes('<svg class="vista"></svg>'));
-  assert.deepEqual(swaps, [[kept, shell]], '再把原来的节点换回去');
 });

@@ -31,6 +31,12 @@ function runsOf(points, gapMs) {
   return out.map((run) => (run.length === 1 ? [[run[0][0] - 3.5 * DAY, run[0][1]], [run[0][0] + 3.5 * DAY, run[0][1]]] : run));
 }
 
+/** 画面的大小，和画框在里面的位置（油画只画在框里，框外是刻度）。首页的空画布也用它。 */
+export const SIZE = { W: 1040, H: 506 };
+export function frame(W = SIZE.W, H = SIZE.H) {
+  return { x: 50, y: 10, w: W - 62, h: H - 44 };
+}
+
 /** 这一天有多“暖”（0 冬 … 1 夏），只看日期：七月下旬最暖。 */
 export function warmth(ms, tzOffsetMin = 480) {
   const d = new Date(ms + tzOffsetMin * 60e3);
@@ -56,12 +62,12 @@ export function leafTone(ms, tzOffsetMin = 480) {
  *   fog                      [[x0, x1], …] 起雾的区间
  *   flowers                  [{ id, x, y, r, heat, title, clipped }]
  */
-export function scrollModel(res, { W = 1040, H = 506 } = {}) {
+export function scrollModel(res, { W = SIZE.W, H = SIZE.H } = {}) {
   const roads = (res && res.roads) || [];
   const tl = (res && res.timeline) || [];
   if (!roads.length || !tl.length) return null;
   const tz = res.opts.tzOffsetMin;
-  const F = { x: 50, y: 10, w: W - 62, h: H - 44 };
+  const F = frame(W, H);
   const top = F.y;
   const bottom = F.y + F.h;
   const left = F.x;
@@ -164,12 +170,28 @@ export function scrollModel(res, { W = 1040, H = 506 } = {}) {
   };
 }
 
+/** 画面横坐标 x 最近的那一周（返回时间线上的下标）；一周也没有就返回 −1。拖游标时用。 */
+export function weekAt(m, x) {
+  let best = -1;
+  let dist = Infinity;
+  for (const w of m.weeks) {
+    const d = Math.abs(w.x - x);
+    if (d < dist) {
+      dist = d;
+      best = w.i;
+    }
+  }
+  return best;
+}
+
 const pts = (line) => line.map(([x, y]) => `${r1(x)},${r1(y)}`).join(' ');
 
 /**
  * 读数用的那一层：墨线压在山脊和河岸上，左边三把尺，底下是月份，每朵花上有一个看不见的可点的圆。
  * 这一层不带任何颜料质感——位置以它为准。
- * marks 是游标：[{ x, y, color, label }]，每个画一根竖线、山顶上一个点和一个读数。不传就只标“现在”。
+ * marks 是游标：[{ x, y, color, label }]，每个画一根竖线、山顶上一个点和一个读数，画框上沿还有一个小三角。不传就只标“现在”。
+ * 页面上可以把墨线关掉（样式表里按类名收起来）：山脊、林线、岸线、对读线、雾里的字、“最高”、游标的竖线（带 hair 类的）。
+ * 小三角、画框外的刻度、可点的区域不受影响。
  * 画上每一周有一条看不见的竖条（data-act="cursor"），点它就把游标挪到那一周。
  */
 export function scrollSvg(m, marks) {
@@ -193,12 +215,15 @@ export function scrollSvg(m, marks) {
   // 山顶上的读数：历史最高（墨色），和每根游标处的值
   const label = (x, y, text, color) => {
     const end = x > right - 96;
-    return `<text class="marktext" x="${r1(x + (end ? -7 : 7))}" y="${r1(y - 8)}" text-anchor="${end ? 'end' : 'start'}"${color ? ` style="fill:${color}"` : ''}>${esc(text)}</text>`;
+    return `<text class="marktext${color ? ' hair' : ''}" x="${r1(x + (end ? -7 : 7))}" y="${r1(y - 8)}" text-anchor="${end ? 'end' : 'start'}"${color ? ` style="fill:${color}"` : ''}>${esc(text)}</text>`;
   };
-  if (m.best && !cursors.some((c) => Math.abs(c.x - m.best.x) < 1)) o.push(`<circle class="markdot" cx="${r1(m.best.x)}" cy="${r1(m.best.y)}" r="3.2"/>${label(m.best.x, m.best.y, `最高 ${fixed(m.best.v)}`)}`);
+  if (m.best && !cursors.some((c) => Math.abs(c.x - m.best.x) < 1)) o.push(`<g class="best"><circle class="markdot" cx="${r1(m.best.x)}" cy="${r1(m.best.y)}" r="3.2"/>${label(m.best.x, m.best.y, `最高 ${fixed(m.best.v)}`)}</g>`);
   o.push('<g class="cursors">');
   for (const c of cursors) {
-    o.push(`<line x1="${r1(c.x)}" x2="${r1(c.x)}" y1="${top}" y2="${bottom}" stroke="${c.color}"/><circle class="markdot" cx="${r1(c.x)}" cy="${r1(c.y)}" r="3.6" style="stroke:${c.color}"/>${label(c.x, c.y, c.label, c.color)}`);
+    o.push(
+      `<path class="notch" d="M${r1(c.x)} ${top}l-4.5 -7h9Z" fill="${c.color}"/>` +
+        `<line class="hair" x1="${r1(c.x)}" x2="${r1(c.x)}" y1="${top}" y2="${bottom}" stroke="${c.color}"/><circle class="markdot hair" cx="${r1(c.x)}" cy="${r1(c.y)}" r="3.6" style="stroke:${c.color}"/>${label(c.x, c.y, c.label, c.color)}`,
+    );
   }
   o.push('</g>');
   // 画框
@@ -227,7 +252,7 @@ export function scrollSvg(m, marks) {
   m.weeks.forEach((w, k) => {
     const x0 = Math.max(left, w.x - 7, k ? (m.weeks[k - 1].x + w.x) / 2 : -Infinity);
     const x1 = Math.min(right, w.x + 7, k + 1 < m.weeks.length ? (w.x + m.weeks[k + 1].x) / 2 : Infinity);
-    o.push(`<rect x="${r1(x0)}" y="${top}" width="${r1(x1 - x0)}" height="${bottom - top}" data-act="cursor" data-i="${w.i}"><title>截至 ${w.day} 的这一周：当前能力 ${fixed(w.v)}。点一下，下面换成这一周</title></rect>`);
+    o.push(`<rect x="${r1(x0)}" y="${top}" width="${r1(x1 - x0)}" height="${bottom - top}" data-act="cursor" data-i="${w.i}"><title>截至 ${w.day} 的这一周：当前能力 ${fixed(w.v)}。点一下或拖过来，下面换成这一周</title></rect>`);
   });
   o.push('</g>');
   // 每朵花一个可点的圆（透明），悬停出数，点开看那次跑步

@@ -1,7 +1,7 @@
 // 博物柜里的另外两样：鳞翅目标本和矿物晶体的线描。
 // 晶体是真的三维多面体：旋转、正投影，背面的棱画虚线，朝前的面按受光多少加排线。
 
-import { PAPER, INK, RED, BLUE, GOLD, VIOLET, f, tint, mix, poly, smooth, hatch, rad, svg } from './kit.js';
+import { PAPER, INK, RED, BLUE, GOLD, VIOLET, f, tint, mix, poly, smooth, hatch, rad, svg } from '../../src/ui/art/kit.js';
 
 /* ── 蝴蝶 ─────────────────────────────────────────────────────────── */
 

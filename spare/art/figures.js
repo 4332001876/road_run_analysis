@@ -2,7 +2,7 @@
 // 但有了他们，温室和树才有了尺度，画面也就活了。
 // 图形按分米写（站立点在原点，向上为负），外面用 scale 放到画面上。
 
-import { INK, PAPER, f, rng, mix } from './kit.js';
+import { INK, PAPER, f, rng, mix } from '../../src/ui/art/kit.js';
 
 const SKIN = '#ecd3b5';
 

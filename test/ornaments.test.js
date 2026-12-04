@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rng, mix, hatchSegments, inside, daub } from '../src/ui/art/kit.js';
-import { leafGeom, leaf, palmateGeom, palmate, sprigBuild, sprig, fern, bloom } from '../src/ui/art/plants.js';
-import { butterfly, crystal, solid } from '../src/ui/art/cabinet.js';
-import { vista } from '../src/ui/art/scene.js';
-import { frontispiece, plate, withPlates, PLATES } from '../src/ui/ornaments.js';
-import { render } from '../src/ui/view.js';
+import { leafGeom, leaf, palmateGeom, palmate, sprigBuild, sprig, fern, bloom } from '../spare/art/plants.js';
+import { butterfly, crystal, solid } from '../spare/art/cabinet.js';
+import { vista } from '../spare/art/scene.js';
+import { frontispiece, plate, withPlates, PLATES } from '../spare/ornaments.js';
 
+// 这些版画现在是备用的（spare/，不进成品），测试留着，保证随时能用回来。
 // 版画是程序画的，这里不开浏览器，用结构和几何来钉住“画对了”：
 // 标签配平、没有算坏的数、叶子不透明、叶脉不出叶缘、排线不出多边形、晶体的前后面数对。
 
@@ -216,11 +216,4 @@ test('章节小图：循环取用，只挂在章节标题上', () => {
   assert.equal((html.match(/class="plate"/g) || []).length, 2);
   assert.ok(html.includes('<summary><h2>乙</h2></summary>'));
   assert.match(html, /<h2>甲<span class="plate"/);
-});
-
-test('首页带卷首图和进场动画的标记', () => {
-  const html = render({ phase: 'idle' });
-  assert.match(html, /<main class="landing enter">/);
-  assert.equal((html.match(/<svg class="vista"/g) || []).length, 1);
-  wellFormed(html.replace(/<input[^>]*>/g, '').replace(/<br>/g, ''), '首页');
 });

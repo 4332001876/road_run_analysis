@@ -1,17 +1,17 @@
-// 版画元素的样张：把 src/ui/art/ 画出来的东西摊在一页上，套用页面的样式，方便看效果。
+// 版画元素的样张：把 spare/art/ 里备用的东西摊在一页上，套用页面的样式，方便看效果。
 // 只写 tmp/explore/ornaments.html，不碰 dist，也不删东西。
 //   node scripts/preview_ornaments.mjs
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sprig, fern, bloom } from '../src/ui/art/plants.js';
-import { butterfly, crystal } from '../src/ui/art/cabinet.js';
-import { frontispiece, plate, PLATES } from '../src/ui/ornaments.js';
+import { sprig, fern, bloom } from '../spare/art/plants.js';
+import { butterfly, crystal } from '../spare/art/cabinet.js';
+import { frontispiece, plate, PLATES } from '../spare/ornaments.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT = path.join(ROOT, 'tmp', 'explore');
 mkdirSync(OUT, { recursive: true });
-const css = readFileSync(path.join(ROOT, 'src', 'ui', 'style.css'), 'utf8');
+const css = readFileSync(path.join(ROOT, 'src', 'ui', 'style.css'), 'utf8') + readFileSync(path.join(ROOT, 'spare', 'ornaments.css'), 'utf8');
 
 const fig = (svg, name) => `<figure class="cell">${svg}<figcaption>${name}</figcaption></figure>`;
 const row = (items) => `<div class="row">${items.join('')}</div>`;

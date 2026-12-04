@@ -3,7 +3,7 @@
 // 三层都不透明，前面的盖住后面的；最后在背光一侧的边上点几笔墨线的“叶触”。
 // 越远的树颜色越淡、越偏灰蓝（空气透视），细节也越少。影子按太阳方向投到地上，是真正的透视形状。
 
-import { INK, PAPER, LEAF_A, LEAF_B, LEAF_C, LEAF_DEEP, f, rng, mix, blob, poly } from './kit.js';
+import { INK, PAPER, LEAF_A, LEAF_B, LEAF_C, LEAF_DEEP, f, rng, mix, blob, poly } from '../../src/ui/art/kit.js';
 import { SUN, shadowOf, hull } from './space.js';
 
 /** 远处的空气：越远的东西越接近这个颜色。 */

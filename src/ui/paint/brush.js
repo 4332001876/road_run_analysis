@@ -75,30 +75,75 @@ function trace(ctx, polygon) {
 }
 
 /**
- * 画整幅。plan 来自 paintPlan；scale 是画布像素和画面单位的比（屏幕的像素比）。
+ * 一位画家：照着 plan 一笔一笔往 ctx 上画，可以分很多次画完。
+ *   step(n)  再画 n 笔（不传就一口气画完），返回是否已经画完；
+ *   total    一共多少笔；done 画完没有。
+ * 每一笔自己的笔毛是按“第几笔”定的随机数，所以分几次画、每次画多少，画出来的都是同一幅。
+ * plan 来自 paintPlan / blankPlan；scale 是画布像素和画面单位的比（屏幕的像素比）。
  * 颜料只落在画框里；山和河各自裁在准确的轮廓里。画布的纹理由样式表在上面压一层纸纹，这里不管。
  */
-export function paint(ctx, plan, scale = 1) {
+export function painter(ctx, plan, scale = 1) {
   const F = plan.frame;
-  const R = rng(plan.bristleSeed);
-  ctx.save();
-  ctx.scale(scale, scale);
-  ctx.lineCap = 'round';
-  trace(ctx, [[F.x, F.y], [F.x + F.w, F.y], [F.x + F.w, F.y + F.h], [F.x, F.y + F.h]]);
-  ctx.clip();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = plan.ground;
-  ctx.fillRect(F.x, F.y, F.w, F.h);
-  for (const layer of plan.layers) {
-    if (!layer.strokes.length) continue;
-    ctx.save();
-    if (layer.clip) {
-      trace(ctx, layer.clip);
+  const layers = plan.layers.filter((l) => l.strokes.length);
+  const total = layers.reduce((n, l) => n + l.strokes.length, 0);
+  let li = 0; // 画到第几层
+  let si = 0; // 这一层里画到第几笔
+  let n = 0; // 一共画了几笔
+  let open = false; // 这一层的裁切开着没有
+  let started = false;
+  let done = false;
+  const step = (count = Infinity) => {
+    if (done) return true;
+    if (!started) {
+      started = true;
+      ctx.save();
+      ctx.scale(scale, scale);
+      ctx.lineCap = 'round';
+      trace(ctx, [[F.x, F.y], [F.x + F.w, F.y], [F.x + F.w, F.y + F.h], [F.x, F.y + F.h]]);
       ctx.clip();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = plan.ground;
+      ctx.fillRect(F.x, F.y, F.w, F.h);
     }
-    for (const s of layer.strokes) stroke(ctx, s, R);
-    ctx.restore();
-  }
-  ctx.globalAlpha = 1;
-  ctx.restore();
+    let left = count;
+    while (li < layers.length && left > 0) {
+      const layer = layers[li];
+      if (!open) {
+        open = true;
+        ctx.save();
+        if (layer.clip) {
+          trace(ctx, layer.clip);
+          ctx.clip();
+        }
+      }
+      for (; si < layer.strokes.length && left > 0; si++, n++, left--) stroke(ctx, layer.strokes[si], rng(plan.bristleSeed + n));
+      if (si >= layer.strokes.length) {
+        ctx.restore();
+        open = false;
+        li++;
+        si = 0;
+      }
+    }
+    if (li >= layers.length) {
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      done = true;
+    }
+    return done;
+  };
+  return {
+    total,
+    step,
+    get done() {
+      return done;
+    },
+    get painted() {
+      return n;
+    },
+  };
+}
+
+/** 一口气画完整幅。 */
+export function paint(ctx, plan, scale = 1) {
+  painter(ctx, plan, scale).step();
 }

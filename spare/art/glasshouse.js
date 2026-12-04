@@ -11,7 +11,7 @@
 // 凸立体朝前的面在画面上互不重叠，所以不会有两层玻璃、两层窗棂叠出来的重影。
 // 各部分按离相机的远近从远到近画。
 
-import { INK, PAPER, RED, f, rng, rad, mix, poly, clamp, chain } from './kit.js';
+import { INK, PAPER, RED, f, rng, rad, mix, poly, clamp, chain } from '../../src/ui/art/kit.js';
 import { SUN, normal, dot, sub, centroid, shadowOf, hull } from './space.js';
 import { canopy, palm } from './foliage.js';
 

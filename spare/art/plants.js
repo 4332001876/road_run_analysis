@@ -8,7 +8,7 @@
 //   4. 排线、叶脉，最后是墨线轮廓——墨线永远在颜色上面。
 // 叶脉的终点由叶形函数算出来，保证落在轮廓里面；整个过程不用带 id 的裁切或图案。
 
-import { PAPER, INK, STEM, LEAF_A, LEAF_B, LEAF_C, LEAF_DEEP, RED, GOLD, f, clamp, rad, rng, tint, mix, poly, smooth, bez, hatch, wash, svg } from './kit.js';
+import { PAPER, INK, STEM, LEAF_A, LEAF_B, LEAF_C, LEAF_DEEP, RED, GOLD, f, clamp, rad, rng, tint, mix, poly, smooth, bez, hatch, wash, svg } from '../../src/ui/art/kit.js';
 
 /**
  * 一片叶子的几何。叶基在 (0, -pet)，叶尖在 (curve·L, -pet-L)。
