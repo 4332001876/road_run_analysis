@@ -35,12 +35,19 @@ export function plainSvg(m) {
   o.push(`<line class="sep" x1="${left}" x2="${right}" y1="${fieldTop + 4}" y2="${fieldTop + 4}"/><line class="sep" x1="${left}" x2="${right}" y1="${riverTop - 6}" y2="${riverTop - 6}"/>`);
   o.push('</g>');
 
-  // 淡彩：两条能力线之间的色带、周跑量的面积、每条线底下的色带
+  // 淡彩：两条能力线之间的色带、周跑量的面积、每条线底下的色带。
+  // 色带按横坐标配对，不按“第几段”：有的周有当前能力、没有有氧估计（心率不够标定，或那一周只有实测撑着），
+  // 两条线断开的地方就不一样，按下标配会把这一段的山顶和另一段的林线连成一块。
+  // 一段有氧估计只和它头顶上、逐周对得上的那一截当前能力围成色带；对不上就不画
   const wash = [];
-  m.skyline.forEach((run, i) => {
-    const under = m.front[i];
-    if (under && under.length === run.length) wash.push(`<polygon points="${pts([...run, ...under.slice().reverse()])}" fill="${VIOLET}"/>`);
-  });
+  for (const under of m.front) {
+    const x0 = under[0][0];
+    const x1 = under[under.length - 1][0];
+    const run = m.skyline.find((r) => r[0][0] <= x0 + 1e-6 && r[r.length - 1][0] >= x1 - 1e-6);
+    if (!run) continue;
+    const over = run.filter(([x]) => x >= x0 - 1e-6 && x <= x1 + 1e-6);
+    if (over.length === under.length && over.every(([x], k) => Math.abs(x - under[k][0]) < 1e-6)) wash.push(`<polygon points="${pts([...over, ...under.slice().reverse()])}" fill="${VIOLET}"/>`);
+  }
   if (m.bank.length) wash.push(`<polygon points="${pts([...m.bank, [right, bottom], [left, bottom]])}" fill="${GLASS}"/>`);
   for (const run of m.front) wash.push(`<polyline points="${pts(run)}" stroke="${LEAF}" stroke-width="5.4"/>`);
   for (const run of m.skyline) wash.push(`<polyline points="${pts(run)}" stroke="${INK}" stroke-width="6.4"/>`);
@@ -57,12 +64,14 @@ export function plainSvg(m) {
   for (const w of m.weeks) o.push(`<circle cx="${r1(w.x)}" cy="${r1(w.y)}" r="1.9"/>`);
   o.push('</g>');
 
-  // 每次路跑一个圆点。大的先画，小的压在上面；慢到压在下沿的（超出配速尺）画成空心
+  // 每次路跑一个圆点。大的先画，小的压在上面；慢到压在下沿的（超出配速尺）画成空心。
+  // 没有心率（或只记了一截）的是藤黄，带 nohr 类名：它不在蓝到红那把尺上
   o.push('<g class="runs">');
   for (const f of m.flowers.slice().sort((a, b) => b.r - a.r)) {
     const c = hexOf(flowerColor(f.heat));
     const r = r1(dotRadius(f.r));
-    o.push(f.clipped ? `<circle class="run slow" cx="${r1(f.x)}" cy="${r1(f.y)}" r="${r}" stroke="${c}"/>` : `<circle class="run" cx="${r1(f.x)}" cy="${r1(f.y)}" r="${r}" fill="${c}" stroke="${shade(c, 0.4)}"/>`);
+    const cls = Number.isFinite(f.heat) ? '' : ' nohr';
+    o.push(f.clipped ? `<circle class="run slow${cls}" cx="${r1(f.x)}" cy="${r1(f.y)}" r="${r}" stroke="${c}"/>` : `<circle class="run${cls}" cx="${r1(f.x)}" cy="${r1(f.y)}" r="${r}" fill="${c}" stroke="${shade(c, 0.4)}"/>`);
   }
   o.push('</g></g></svg>');
   return o.join('');

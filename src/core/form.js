@@ -11,6 +11,8 @@ export const BLOCK_S = 10;
 export const FORM_LIMITS = { vMin: 2.2, vMax: 5.8, spmMin: 140, spmMax: 220, maxGrade: 0.03 };
 /** “跑久了”的门槛：可用的块加起来至少这么多分钟。 */
 export const LATE_MIN_MINUTES = 50;
+/** 比前后段心率时，每一段里带心率的块至少占这么多。 */
+export const LATE_HR_COVER = 0.8;
 
 function median(arr) {
   const s = arr.filter(Number.isFinite).sort((x, y) => x - y);
@@ -104,6 +106,8 @@ export function bandCadence(blocks, band, minBlocks = 12) {
 /**
  * 跑久了步频掉不掉：把步频按 slope（步/分 每 m/s）折到同一配速，比较前 1/3 和后 1/3 的块。
  * 可用的块不到 LATE_MIN_MINUTES 分钟返回 null。返回 { d（步/分，负数是掉了）, dHr, minutes }。
+ * dHr 是同时心率变了多少；前后两段里只要有一段带心率的块不到 LATE_HR_COVER，就是 NaN
+ * （心率只记了一截时，拿那一截去和另一段比，差出来的数是错的）。步频的变化不受影响。
  */
 export function lateChange(blocks, slope) {
   if ((blocks.length * BLOCK_S) / 60 < LATE_MIN_MINUTES) return null;
@@ -111,7 +115,10 @@ export function lateChange(blocks, slope) {
   const adj = (b) => b.spm - slope * (b.v - 3);
   const first = blocks.slice(0, k);
   const last = blocks.slice(-k);
-  const hr = (bs) => mean(bs.map((b) => b.hr).filter(Number.isFinite));
+  const hr = (bs) => {
+    const h = bs.map((b) => b.hr).filter(Number.isFinite);
+    return h.length >= LATE_HR_COVER * bs.length ? mean(h) : NaN;
+  };
   return { d: mean(last.map(adj)) - mean(first.map(adj)), dHr: hr(last) - hr(first), minutes: (blocks.length * BLOCK_S) / 60 };
 }
 

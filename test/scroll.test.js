@@ -1,10 +1,11 @@
 // 长卷：画里的每样东西都按数据摆。这里只查几何和笔触清单，不开浏览器。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrollModel, scrollSvg, warmth, leafTone, frame, SIZE } from '../src/ui/paint/scroll.js';
+import { scrollModel, scrollSvg, warmth, leafTone, frame, SIZE, labelFlips } from '../src/ui/paint/scroll.js';
 import { paintPlan, blankPlan, columns, flowerColor, GROUND, CRAG } from '../src/ui/paint/strokes.js';
 import { paint, painter, stroke } from '../src/ui/paint/brush.js';
 import { plainSvg, dotRadius } from '../src/ui/paint/plain.js';
+import { CALLOUT_TEXT, calloutAnchors, BAND } from '../src/ui/paint/callouts.js';
 import { rng } from '../src/ui/art/kit.js';
 import { createApp } from '../src/ui/main.js';
 import { render } from '../src/ui/view.js';
@@ -144,14 +145,27 @@ test('读数层：墨线就是模型里的那几条线，刻度、月份、可�
   assert.ok(svg.indexOf('<g class="weeks">') < svg.indexOf('<g class="hits">'));
   assert.equal((svg.match(/data-act="detail"/g) || []).length, m.flowers.length);
   assert.match(svg, /<text class="fogtext"[^>]*>数据不足<\/text>/);
-  assert.match(svg, />VDOT<\/text>/);
+  // 页面上 VDOT 统一叫“VDOT 跑力”，画框左边那把尺的名字也是（左边只有 50 宽，分两行写）
+  assert.match(svg, /<text class="unit"[^>]*>VDOT<\/text><text class="unit"[^>]*>跑力<\/text>/);
+  assert.ok(!/跑力（VDOT）|VDOT（/.test(svg), '不再写成“跑力（VDOT）”');
+  assert.match(svg, /<title>截至 [^<]*：VDOT 跑力 \d+\.\d。/, '每一周的提示里也是全称');
+  assert.match(svg, /<text class="unit"[^>]*>配速<\/text>/);
   assert.match(svg, />30 km<\/text>/);
   assert.match(svg, />5:00<\/text>/);
   assert.match(svg, />3月<\/text>/);
-  // 刻度的字互不重叠（同在左边一列，按 y 排）
+  // 刻度的字互不重叠（同在左边一列，按 y 排）。中等宽度下这些字放大到 14，间隔也得够
   const ys = [...svg.matchAll(/<text x="42" y="([\d.]+)" text-anchor="end">/g)].map((x) => +x[1]).sort((a, b) => a - b);
   assert.ok(ys.length >= 6);
-  for (let k = 1; k < ys.length; k++) assert.ok(ys[k] - ys[k - 1] >= 12, `刻度字间隔 ${ys[k] - ys[k - 1]}`);
+  for (let k = 1; k < ys.length; k++) assert.ok(ys[k] - ys[k - 1] >= 14, `刻度字间隔 ${ys[k] - ys[k - 1]}`);
+  // 山顶上的读数平时写在点的右边，靠近画框右边写不下时翻到左边。带日期的读数长，要早一点翻：
+  // 按放大以后的字（15）算，它有 124 宽，离右边不到 140 就得翻，不然伸到画框外面去
+  const side = (x, label) => scrollSvg(m, [{ x, y: 80, color: '#d23c1c', label }]).match(new RegExp(`<text class="marktext hair" x="([\\d.]+)" y="72" text-anchor="(start|end)"[^>]*>${label}</text>`)).slice(1);
+  assert.deepEqual(side(m.right - 97, '现在 52.0'), [String(m.right - 90), 'start'], '短的读数：离右边 96 以外写在右边');
+  assert.deepEqual(side(m.right - 95, '现在 52.0'), [String(m.right - 102), 'end']);
+  assert.deepEqual(side(m.right - 141, '2026-02-09 46.1'), [String(m.right - 134), 'start'], '带日期的读数：离右边 140 以外才写在右边');
+  assert.deepEqual(side(m.right - 130, '2026-02-09 46.1'), [String(m.right - 137), 'end'], '再近就翻到左边，不伸出画框');
+  assert.equal(labelFlips(m, m.right - 130, '2026-02-09 46.1'), true);
+  assert.equal(labelFlips(m, 300, '2026-02-09 46.1'), false);
 });
 
 test('笔触清单：可复现，颜料落在该落的地方，山和河裁在准确的轮廓里', () => {
@@ -391,16 +405,33 @@ function canvasPage() {
 }
 const exportZip = () => new File([makeZip(syntheticExport(9).map((f) => ({ name: `export/${f.name}`, data: Buffer.from(f.text) })))], 'x.zip');
 const paintedOnes = (made, blank) => made.filter((c) => (c.dataset.key === 'blank') === blank && c.ctx.calls.stroke > 0);
+/** 页面上从 open 开始、到 close 为止（含）的那一块。 */
+const part = (html, open, close) => {
+  const a = html.indexOf(open);
+  if (a < 0) return '';
+  const b = html.indexOf(close, a + open.length);
+  return b < 0 ? html.slice(a) : html.slice(a, b + close.length);
+};
+/**
+ * 画下面的图例：[{ term（加粗的名字）, cls（类名）}]。
+ * 类名说的是它什么时候显示：always 一直显示；drop-sm / drop-lg 是小字、大字那一档的标注里摆不下它，那一档显示着的时候图例里要有；
+ * 没有类名的，只在标注收起来（画很窄）时才显示。
+ */
+const legendOf = (html) => [...part(html, '<ul class="scroll-key">', '</ul>').matchAll(/<li(?: class="([^"]*)")?>(?:<svg.*?<\/svg>)?<span>(?:<b>([^<]+)<\/b>)?/g)].map((x) => ({ term: x[2] || '', cls: (x[1] || '').split(' ').filter(Boolean) }));
+/** 画框外的标注（size 是字号的那一档，页面上两档各有一份）：[{ key, x, y, r }]，(x, y) 是引线指到的那个点。 */
+const tipsOf = (html, size = 'sm') => [...part(html, `<svg class="scroll-tips ${size}"`, '</svg>').matchAll(/<g class="tip" data-key="(\w+)">.*?<circle class="ring" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"\/>/g)].map((x) => ({ key: x[1], x: +x[2], y: +x[3], r: +x[4] }));
+const SIZES = ['sm', 'lg'];
 
 test('首页是一张只刷了底色的空画布，读取中还是那一张；读入后在原地画出长卷，之后不重画', async () => {
   const { page, made, live } = canvasPage();
   const app = createApp(page);
-  // 首页
+  // 首页：页眉下面就是那张图版，画在图版的左栏里
   let html = page.root.innerHTML;
-  assert.match(html, /<header class="top"><h1>路跑能力分析<\/h1><\/header>\s*<main class="landing enter">\s*<figure class="handscroll blank">/);
+  assert.match(html, /<header class="band"><h1>路跑能力分析<\/h1>.*?<\/header>\s*<main class="page landing enter">\s*<section class="plate">\s*<div class="plate-main">\s*<figure class="handscroll blank">/);
   assert.match(html, /<div class="scroll-stage" data-act="pick"><canvas class="scroll-paint" data-key="blank" width="1040" height="506">/);
-  assert.match(html, /<p class="ask">把手表导出的文件拖到这里<\/p>/);
+  assert.match(html, /<div class="invite"><p class="ask">[^<]*拖到这里<\/p>/);
   assert.ok(!html.includes('vista') && !html.includes('frontis'), '首页不再放温室');
+  assert.ok(!html.includes('scroll-tips') && !html.includes('scroll-key'), '空画布上没有标注和图例');
   assert.equal(made.length, 1);
   const blank = made[0];
   assert.ok(blank.width === 1040 && blank.height === 506);
@@ -414,21 +445,73 @@ test('首页是一张只刷了底色的空画布，读取中还是那一张；�
   assert.ok(made.filter((c) => c.dataset.key === 'blank').length > 3, '读取中重画过好几次');
   assert.deepEqual(paintedOnes(made, true), [blank]);
   assert.equal(blank.ctx.calls.stroke, blankStrokes);
-  // 报告：长卷在同一个位置，画了一次
+  // 报告：长卷在同一个位置（图版的左栏），画了一次
   html = page.root.innerHTML;
-  assert.match(html, /<main class="report">\s*<figure class="handscroll">/);
+  assert.match(html, /<main class="page report">\s*<section class="plate" id="plate">\s*<div class="plate-main">\s*<figure class="handscroll">/);
   assert.match(html, /<svg class="scroll-ink"/);
-  assert.match(html, /山顶的轮廓<\/b>是当前能力/);
   const done = paintedOnes(made, false);
   assert.equal(done.length, 1, '读入后画了一次');
   assert.equal(live(), done[0]);
   assert.ok(done[0].width === 1040 && done[0].height === 506);
   assert.deepEqual(done[0].ctx.trail.slice(0, blank.ctx.trail.length), blank.ctx.trail, '长卷是接着空画布的底色往上画的');
   assert.equal(app.painting(), false, '没有 requestAnimationFrame 的环境里一口气画完');
+
+  // 读画的办法：画框外的标注各用一根线引到画里，指的就是数据在的地方；画下面还有一份同样内容的图例。
+  // 标注有两档字号，各排各的，两份都在页面上（样式表按画的宽度挑一份显示）
+  const m = app.state.scroll;
+  assert.match(html, new RegExp(`<div class="tipwrap" style="--band:${((BAND / SIZE.W) * 100).toFixed(3)}%"><div class="scroll-stage"><canvas class="scroll-paint"[^>]*></canvas><svg class="scroll-ink"`));
+  const box = `viewBox="0 ${-BAND} ${m.W} ${m.H + 2 * BAND}"`;
+  assert.match(html, new RegExp(`</svg></div><svg class="scroll-tips sm" ${box}.*?</svg><svg class="scroll-tips lg" ${box}.*?</svg></div>\\s*<figcaption>`, 's'), '两份标注都比画高出上下各一条留白，叠在画的外面');
+  assert.equal((html.match(/<svg class="scroll-tips /g) || []).length, 2);
+  // 图例只讲这份数据里真有的东西（有地方可指的）；有的一条不少，次序和标注的一样
+  const all = Object.keys(CALLOUT_TEXT.oil);
+  const spots = calloutAnchors(m);
+  const keys = all.filter((k) => spots[k].length);
+  for (const k of ['hill', 'wood', 'sky', 'run', 'river']) assert.ok(keys.includes(k), `这份数据里有 ${k}`);
+  const legend = legendOf(html);
+  assert.deepEqual(legend.slice(0, keys.length).map((l) => l.term), keys.map((k) => CALLOUT_TEXT.oil[k][0]), '图例里有的一条不少，次序和标注的一样');
+  assert.equal(legend.length, keys.length + 1, '除了这几条，只多一条游标');
+  assert.match(part(html, '<ul class="scroll-key">', '</ul>'), /<b>山顶<\/b>[^<]*<\/span>/);
+  assert.equal(legend.at(-1).term, '竖线', '最后一条讲游标');
+  const on = (line, x) => {
+    for (let k = 0; k + 1 < line.length; k++) if (x >= line[k][0] - 1e-6 && x <= line[k + 1][0] + 1e-6) return line[k][1] + ((line[k + 1][1] - line[k][1]) * (x - line[k][0])) / (line[k + 1][0] - line[k][0]);
+    return NaN;
+  };
+  const tipsBy = {};
+  for (const size of SIZES) {
+    const tips = (tipsBy[size] = tipsOf(html, size));
+    assert.ok(tips.length >= 4, `${size}：${tips.length} 条标注`);
+    assert.equal(new Set(tips.map((t) => t.key)).size, tips.length, `${size}：一样东西只标一次`);
+    const anchors = calloutAnchors(m, size);
+    for (const t of tips) {
+      assert.ok(keys.includes(t.key), t.key);
+      assert.ok(anchors[t.key].some((a) => Math.abs(a.x - t.x) < 0.051 && Math.abs(a.y - t.y) < 0.051), `${size}：${t.key} 的引线指在数据挑出来的地方`);
+      assert.ok(t.x >= m.left && t.x <= m.right && t.y >= m.top && t.y <= m.bottom, `${size}：${t.key} 指在画框里`);
+    }
+    const hill = tips.find((t) => t.key === 'hill');
+    assert.ok(hill && m.skyline.some((run) => Math.abs(on(run, hill.x) - hill.y) < 0.06), `${size}：“山顶”指在山顶那条线上`);
+    const run = tips.find((t) => t.key === 'run');
+    assert.ok(run && m.flowers.some((f) => Math.abs(f.x - run.x) < 0.051 && Math.abs(f.y - run.y) < 0.051 && Math.abs(f.r + 3 - run.r) < 0.051), `${size}：“一朵花”圈着一朵真的花`);
+    const river = tips.find((t) => t.key === 'river');
+    assert.ok(river && Math.abs(on(m.bank, river.x) - river.y) < 0.06, `${size}：“河”指在河的远岸上`);
+    // 这一档的标注里摆不下的那几条，这一档显示着的时候图例里要有；摆下了的不重复
+    for (const k of keys) {
+      const item = legend[keys.indexOf(k)];
+      assert.ok(!item.cls.includes('always'), `${k}：标注开着的时候，图例里的显示跟着哪一档走，不是一直显示`);
+      assert.equal(item.cls.includes(`drop-${size}`), !tips.some((t) => t.key === k), `${size}：${k} 标在画框外了就不在图例里重复，没标上就留在图例里`);
+    }
+  }
+  const tips = tipsBy.sm;
+  // 大字那一档字大、最多两行，摆得下的不会比小字那一档多；这份数据里它少摆了一条（进了图例）
+  assert.ok(tipsBy.lg.length <= tips.length);
+  assert.ok(legend.some((l) => l.cls.includes('drop-lg') && !l.cls.includes('drop-sm')), '有一条只在大字那一档摆不下');
+  assert.deepEqual(legend.at(-1).cls, ['always'], '游标那一条从来不进画框外的标注，所以图例里一直显示着（不然画宽的时候竖线是什么，哪儿都没说）');
+
   app.draw();
-  app.actions.toggle({ k: 'back' });
+  app.actions.toggle({ k: 'acts' });
   assert.equal(paintedOnes(made, false).length, 1, '数据没变：把画好的那张留下，不重画');
   assert.equal(live(), done[0]);
+  app.actions.toggle({ k: 'acts' });
 
   // 墨线开关：关掉以后画上只剩画，不重画油画；再点一次开回来
   assert.match(html, /<label class="switch"[^>]*><input type="checkbox" data-act="ink" checked><i><\/i>墨线<\/label>/);
@@ -439,14 +522,20 @@ test('首页是一张只刷了底色的空画布，读取中还是那一张；�
   assert.ok(html.includes('<div class="scroll-stage no-ink">'));
   assert.match(html, /<input type="checkbox" data-act="ink"><i>/);
   assert.equal(live(), done[0]);
+  // 关了墨线，读画的办法不能跟着没了：两份标注都收起来，图例整份留在画下面（每一条都常显）
+  assert.ok(!html.includes('scroll-tips'), '关掉墨线，标注也收起来');
+  assert.ok(legendOf(html).slice(0, keys.length).every((l) => l.cls.length === 1 && l.cls[0] === 'always'), '关掉墨线以后还看得到图例');
+  assert.equal(legendOf(html).length, legend.length);
   page.click(/<input[^>]*data-act="ink"[^>]*>/);
   assert.equal(app.state.ink, true);
   assert.ok(page.root.innerHTML.includes('<div class="scroll-stage">'));
+  for (const size of SIZES) assert.deepEqual(tipsOf(page.root.innerHTML, size), tipsBy[size], `${size}：开回来，标注还在原来的地方`);
+  assert.deepEqual(legendOf(page.root.innerHTML), legend);
 
   // 换数据：读取中又回到空画布（新刷一张）
   const loading = render({ ...app.state, phase: 'loading', progress: { done: 3, total: 27, name: 'a.tcx' } });
-  assert.match(loading, /<main class="landing">\s*<figure class="handscroll blank">\s*<div class="scroll-stage"><canvas class="scroll-paint" data-key="blank"/);
-  assert.match(loading, /正在读取 3 \/ 27/);
+  assert.match(loading, /<main class="page landing">\s*<section class="plate">\s*<div class="plate-main">\s*<figure class="handscroll blank">\s*<div class="tipwrap"[^>]*><div class="scroll-stage"><canvas class="scroll-paint" data-key="blank"/);
+  assert.match(part(loading, '<div class="invite">', '</div>'), /3 \/ 27/);
   assert.match(loading, /<div style="width:11%">/);
 });
 
@@ -576,8 +665,19 @@ test('“传统图表”开关：换成图表，油画留在原地不重画；�
   assert.match(html, /<\/svg><svg class="scroll-ink"/, '读数层叠在图表上面');
   assert.match(html, /<input type="checkbox" data-act="plain" checked><i>/);
   assert.ok(!html.includes('data-act="ink"'), '图表模式下没有墨线可关');
-  assert.match(html, /墨色的粗线<\/b>是当前能力/);
-  assert.ok(!html.includes('山顶的轮廓'), '读法换成图表的');
+  // 读法换成图表的：图例和画框外的标注说的是线、点、面积，没有山、林子、天色
+  const spots = calloutAnchors(app.state.scroll);
+  const plainKeys = Object.keys(CALLOUT_TEXT.plain).filter((k) => spots[k].length);
+  assert.ok(plainKeys.length >= 4);
+  assert.deepEqual(legendOf(html).slice(0, plainKeys.length).map((l) => l.term), plainKeys.map((k) => CALLOUT_TEXT.plain[k][0]));
+  assert.match(part(html, '<ul class="scroll-key">', '</ul>'), /<b>粗线<\/b>[^<]*<\/span>/);
+  for (const term of ['山顶', '林子', '天色', '一朵花']) assert.ok(!html.includes(`<b>${term}</b>`) && !html.includes(`<tspan class="term">${term}</tspan>`), `图表模式里不该再讲“${term}”`);
+  for (const size of SIZES) {
+    const plainTips = tipsOf(html, size);
+    assert.ok(plainTips.length >= 3 && plainTips.every((t) => plainKeys.includes(t.key)), `${size}：标注换成图表的那几条`);
+    const at = calloutAnchors(app.state.scroll, size);
+    for (const t of plainTips) assert.ok(at[t.key].some((a) => Math.abs(a.x - t.x) < 0.051 && Math.abs(a.y - t.y) < 0.051), `${size}：${t.key} 的引线还是指在数据上`);
+  }
   assert.equal(live(), canvas, '还是那张画好的 canvas');
   assert.equal(canvas.ctx.calls.stroke, strokes, '没有重画');
   assert.equal(paintedOnes(made, false).length, 1);

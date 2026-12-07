@@ -10,8 +10,41 @@ import {
   fitCriticalSpeed,
   DISTANCES,
 } from './perf.js';
+import { RUN_SPEED } from './features.js';
 
 const DAY = 86400e3;
+
+/**
+ * 一段时间里有心率读数的秒至少占这么多，凭心率算的东西（解耦、花的颜色、“心率齐全”）才算数。
+ * 手表导出的路跑里覆盖都在 98% 以上；低于这个数就是心率带中途掉了，或者文件里只带了一截。
+ */
+export const MIN_HR_COVER = 0.8;
+/** 最佳段落的平均心率：这一段里有读数的秒不到一半，就不报（短段落里掉一二十秒读数是常事，所以比上面松）。 */
+export const MIN_EFFORT_HR_COVER = 0.5;
+
+/**
+ * 一次活动的心率覆盖：跑动的秒里，有心率读数的占多少。没有心率的 GPX 是 0，心率中途断掉的在 0 和 1 之间。
+ * 返回 { frac, runS（跑动秒数）, hrS（其中有心率的）, level }；
+ * level：'full'（≥ MIN_HR_COVER）、'partial'（有，但不全）、'none'（一秒也没有）。
+ */
+export function hrCoverage(c) {
+  let runS = 0;
+  let hrS = 0;
+  for (let i = 0; i < c.n; i++) {
+    if (!c.rec[i] || !(c.veq[i] >= RUN_SPEED)) continue;
+    runS++;
+    if (Number.isFinite(c.hr[i])) hrS++;
+  }
+  const frac = runS ? hrS / runS : 0;
+  return { frac, runS, hrS, level: hrS === 0 ? 'none' : frac >= MIN_HR_COVER ? 'full' : 'partial' };
+}
+
+/** [from, to] 这些秒里有心率读数的比例。 */
+function hrShareIn(hr, from, to) {
+  let have = 0;
+  for (let i = from; i <= to; i++) if (Number.isFinite(hr[i])) have++;
+  return to >= from ? have / (to - from + 1) : 0;
+}
 
 /**
  * 预测区间的基本宽度。严格逐次回测（每个目标只用它之前的数据）平均绝对误差约 5%，
@@ -27,6 +60,8 @@ export const DEFAULTS = {
   calibrationQuantile: 0.5,
   minRuns: 3, // 一个时期至少几次路跑
   minRunHours: 1.5, // 一个时期至少多少小时跑动数据
+  // 一个时期的跑动时间里，有心率的至少占多少才拟合：只剩零星几次带心率时，模型说的是那几次，不是这个时期
+  minHrShare: 0.5,
   hrRest: 55,
   // 各时期参数向全部数据的拟合收缩的强度（样本数，约等于多少秒的跑动数据）：
   // 截距 a 放得松，体能变化主要体现在它上面。斜率、折点、漂移收得紧（约 8 小时数据的分量）：
@@ -118,23 +153,39 @@ function volume(roads, endMs, days) {
 
 /**
  * 主分析。acts 为 load.js 产出的活动（已去重、按时间排序）。返回：
- *   opts, hrMax, hrRest, roads, efforts, tau, timeline: [点], anchor, speedFactor
+ *   opts, hrMax, hrRest, roads, efforts, tau, timeline: [点], anchor, speedFactor,
+ *   hr: { roads, full, partial, none, fitted }  路跑里心率齐全 / 只有一部分 / 完全没有的各几次，进了心率模型的几次
+ * 每次路跑上挂 hrCover（见 hrCoverage）、efforts、decoupling。
  * 每个时间线点：
- *   { endMs, day, ok, why, model, vdotHr, vdotAerobic, vdotPerf, perfEffort, vdotShort, cs,
- *     volume, drift, predictions: { key: { time, lo, hi, method } } }
+ *   { endMs, day, ok, why, reason, model, vdotHr, vdotAerobic, vdotPerf, perfEffort, vdotShort, cs,
+ *     volume, drift, predictions: { key: { time, lo, hi, method } },
+ *     nRuns / nHrRuns（窗口里进了心率模型的路跑）, runHours（它们的片段时长）,
+ *     nRoadRuns（窗口里全部路跑）, movingHours（全部跑动时间）, hrShare（跑动时间里有心率的比例） }
+ * ok 为假时 reason 说为什么：'thin' 跑得太少，'nohr' 跑得够、但心率不够，'fit' 拟合失败。
+ *
+ * 没有心率的路跑不进心率模型，也不影响它：心率模型（vdotHr、漂移、心率–配速曲线）只看带心率的那些，
+ * 和把没有心率的文件拿掉以后拟合出来的一样。没有心率的周不给能力估计，也不给预测。
+ * 最佳段落、跑量、步频不靠心率，照常算（时间线点上的 perfEffort、shortEffort、volume 每一周都有）；
+ * 没有心率的跑步里跑出的段落照样是成绩，实测能力和标定都用它。
  */
 export function analyze(acts, userOpts = {}) {
   const opts = { ...DEFAULTS, ...userOpts };
   const roads = acts.filter((a) => a.ok && a.kind === 'road');
   const hrMax = Number.isFinite(opts.hrMax) ? opts.hrMax : estimateHrMax(roads);
   const hrRest = opts.hrRest;
-  const segs = roads.map((a) => runSegments(a, a.id));
+  // 只有切得出心率片段的路跑进模型。没有心率的不能占着名额：它们不带样本，却会被数进“几次路跑”、冲淡先验的权重
+  const segs = roads.map((a) => runSegments(a, a.id)).filter((s) => s.segs.length);
 
   // 最佳段落
   const efforts = [];
+  const hr = { roads: roads.length, full: 0, partial: 0, none: 0, fitted: segs.length };
   roads.forEach((a) => {
+    a.hrCover = hrCoverage(a);
+    hr[a.hrCover.level]++;
     const e = bestEfforts(a);
     for (const b of e.byDistance) {
+      // 段落里心率缺了一大半时，平均出来的不是这一段的心率，不报
+      const tail = Math.max(b.startS, Math.round(b.endS - (b.endS - b.startS) * 0.2));
       efforts.push({
         id: a.id,
         startMs: a.startMs,
@@ -142,8 +193,8 @@ export function analyze(acts, userOpts = {}) {
         m: b.m,
         timeS: b.timeS,
         startS: b.startS,
-        avgHr: b.avgHr,
-        lastHr: b.lastHr,
+        avgHr: hrShareIn(a.hr, b.startS, b.endS) >= MIN_EFFORT_HR_COVER ? b.avgHr : NaN,
+        lastHr: hrShareIn(a.hr, tail, b.endS) >= MIN_EFFORT_HR_COVER ? b.lastHr : NaN,
         vdot: vdotFromRace(b.m, b.timeS),
       });
     }
@@ -176,15 +227,18 @@ export function analyze(acts, userOpts = {}) {
   const anchor = calibrate(timeline, { q: opts.calibrationQuantile });
   for (const p of timeline) finishPoint(p, anchor ? anchor.k : NaN);
 
-  return { opts, hrMax, hrRest, tau, roads, efforts, timeline, anchor, effortKey, overall: all };
+  return { opts, hrMax, hrRest, tau, roads, efforts, timeline, anchor, effortKey, overall: all, hr };
 }
 
-/** 在 endMs 这一时刻（不含之后的数据）做一次评估。 */
+/**
+ * 在 endMs 这一时刻（不含之后的数据）做一次评估。
+ * ctx.segs 是进心率模型的路跑（runSegments 的结果，只含切得出片段的）；ctx.roads 是全部路跑。
+ */
 export function evaluateAt(endMs, ctx) {
   const { roads, segs, usable, hrMax, hrRest, tau, prior, opts } = ctx;
   const from = endMs - opts.windowDays * DAY;
   const weights = segs.map((s) => {
-    if (s.startMs > endMs || s.startMs <= from) return 0;
+    if (s.startMs > endMs || s.startMs <= from || !s.segs.length) return 0;
     // 三角权重：越近越重，窗口最早一天 0.3
     return 0.3 + 0.7 * ((s.startMs - from) / (endMs - from));
   });
@@ -195,7 +249,18 @@ export function evaluateAt(endMs, ctx) {
     nRuns++;
     for (const g of s.segs) runHours += g.v.length / 3600;
   });
-  const point = { endMs, day: localDay(endMs - 1, opts.tzOffsetMin), nRuns, runHours, ok: false };
+  // 窗口里全部路跑（不管有没有心率）：跑了几次、跑动多久、其中有心率的占多少
+  let nRoadRuns = 0;
+  let runS = 0;
+  let hrS = 0;
+  for (const r of roads) {
+    if (r.startMs > endMs || r.startMs <= from) continue;
+    const c = r.hrCover || hrCoverage(r);
+    nRoadRuns++;
+    runS += c.runS;
+    hrS += c.hrS;
+  }
+  const point = { endMs, day: localDay(endMs - 1, opts.tzOffsetMin), nRuns, nHrRuns: nRuns, nRoadRuns, runHours, movingHours: runS / 3600, hrShare: runS ? hrS / runS : 0, ok: false };
   point.volume = volume(roads, endMs, opts.volumeDays);
 
   // 最近实测：effortDays 内 3 km 以上段落的最高 VDOT；1–2 km 段落单列（无氧/速度储备）
@@ -219,12 +284,22 @@ export function evaluateAt(endMs, ctx) {
   const cs = fitCriticalSpeed([...env.entries()].map(([t, d]) => ({ t, d })));
   point.cs = cs && cs.cs > 0 && cs.dPrime > 0 ? cs : null;
 
-  if (nRuns < opts.minRuns || runHours < opts.minRunHours) {
-    point.why = `数据不足：${nRuns} 次路跑，${runHours.toFixed(1)} 小时`;
+  // 带心率的跑步太少，或者这个时期的跑动大半没有心率：不拟合。后一种情况硬拟合出来的是“那几次带心率的跑步”的模型，
+  // 多半还都挤在窗口的一头，拿它当这个时期的能力会差出好几个 VDOT
+  const sparse = point.hrShare < opts.minHrShare;
+  if (nRuns < opts.minRuns || runHours < opts.minRunHours || sparse) {
+    // 跑得够、只是心率不够的，单独说明：这不是“练得太少”
+    const ranEnough = nRoadRuns >= opts.minRuns && point.movingHours >= opts.minRunHours;
+    point.reason = ranEnough && (sparse || nRuns < nRoadRuns || point.hrShare < MIN_HR_COVER) ? 'nohr' : 'thin';
+    point.why =
+      point.reason === 'nohr'
+        ? `心率不足：${nRoadRuns} 次路跑里能进心率模型的 ${nRuns} 次、${runHours.toFixed(1)} 小时（跑动时间里有心率的占 ${Math.round(point.hrShare * 100)}%）`
+        : `数据不足：${nRuns} 次路跑，${runHours.toFixed(1)} 小时`;
     return point;
   }
   const m = fitHrModel(segs, weights, { taus: [tau], prior });
   if (!m) {
+    point.reason = 'fit';
     point.why = '拟合失败';
     return point;
   }
@@ -278,9 +353,9 @@ export function volumeCaveat(key, vol) {
   const need = { hm: [20, 14], fm: [40, 25] }[key];
   if (!need) return '';
   const short = [];
-  if (!(vol.weeklyKm >= need[0])) short.push(`周跑量 ${Math.round(vol.weeklyKm)} km`);
-  if (!(vol.longestKm >= need[1])) short.push(`最长一次 ${Math.round(vol.longestKm)} km`);
-  return short.length ? `近 8 周${short.join('、')}，不够支撑这个距离，只是理论值` : '';
+  if (!(vol.weeklyKm >= need[0])) short.push(`周跑量（近 8 周平均）${Math.round(vol.weeklyKm)} km`);
+  if (!(vol.longestKm >= need[1])) short.push(`近 8 周最长一次 ${Math.round(vol.longestKm)} km`);
+  return short.length ? `${short.join('、')}，撑不起这个距离，只是理论值` : '';
 }
 
 function finishPoint(p, k) {
@@ -359,17 +434,22 @@ export function backtest(res, { q = res.opts.calibrationQuantile } = {}) {
  * 有氧解耦 Pa:HR（Friel）：稳定配速跑里，后半程“速度/心率”比前半程下降多少（%）。
  * 低于 5% 一般认为有氧耐力够这个时长。只算：去掉前 10 分钟热身后连续跑动 ≥ 40 分钟，
  * 且每分钟平均等效速度的变异系数 < 8%（间歇课、变速跑不算）。不满足返回 null。
+ * 这段跑动里有心率的秒不到 minCover 也返回 null：心率只记了前半程或后半程时，剩下那一截自己的前后半
+ * 比出来的不是这次跑步的解耦（同一次跑步能从 −3% 变成 −11%）。
  * 返回 { pct, minutes, ef1, ef2 }。
  */
-export function decoupling(c, { warmupS = 600, minS = 2400, maxCv = 0.08 } = {}) {
+export function decoupling(c, { warmupS = 600, minS = 2400, maxCv = 0.08, minCover = MIN_HR_COVER } = {}) {
   const v = [];
   const h = [];
+  let running = 0;
   for (let i = warmupS; i < c.n; i++) {
-    if (!c.rec[i] || !Number.isFinite(c.hr[i]) || !(c.veq[i] >= 2)) continue;
+    if (!c.rec[i] || !(c.veq[i] >= 2)) continue;
+    running++;
+    if (!Number.isFinite(c.hr[i])) continue;
     v.push(c.veq[i]);
     h.push(c.hr[i]);
   }
-  if (v.length < minS) return null;
+  if (v.length < minS || v.length < minCover * running) return null;
   const mins = [];
   for (let k = 0; k + 60 <= v.length; k += 60) {
     let s = 0;

@@ -2,7 +2,7 @@
   "name": "road_run_analysis",
   "version": "0.1.0",
   "private": true,
-  "description": "从手表导出的 TCX 里分析各时期路跑的心率-配速关系并预测各距离成绩（不含越野），构建为单个 HTML。",
+  "description": "从手表导出的 TCX / GPX 里分析各时期路跑的心率-配速关系并预测各距离成绩（不含越野），构建为单个 HTML。",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

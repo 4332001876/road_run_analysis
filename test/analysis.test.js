@@ -87,10 +87,10 @@ test('整体分析：体能提升在时间线上看得到，预测有区间、�
 test('跑量不够时，半马和全马的预测带提示；短距离不带', () => {
   assert.equal(volumeCaveat('5k', { weeklyKm: 3, longestKm: 5 }), '');
   assert.equal(volumeCaveat('hm', { weeklyKm: 30, longestKm: 16 }), '');
-  assert.match(volumeCaveat('hm', { weeklyKm: 12, longestKm: 16 }), /周跑量 12 km.*只是理论值/);
+  assert.match(volumeCaveat('hm', { weeklyKm: 12, longestKm: 16 }), /^周跑量（近 8 周平均）12 km，.*只是理论值$/);
   assert.equal(volumeCaveat('fm', { weeklyKm: 55, longestKm: 30 }), '');
-  assert.match(volumeCaveat('fm', { weeklyKm: 55, longestKm: 18 }), /最长一次 18 km/);
-  assert.match(volumeCaveat('fm', { weeklyKm: 10, longestKm: 10 }), /周跑量 10 km、最长一次 10 km/);
+  assert.match(volumeCaveat('fm', { weeklyKm: 55, longestKm: 18 }), /^近 8 周最长一次 18 km，/);
+  assert.match(volumeCaveat('fm', { weeklyKm: 10, longestKm: 10 }), /^周跑量（近 8 周平均）10 km、近 8 周最长一次 10 km，/);
 });
 
 test('数据不足的时期不给预测', () => {

@@ -1,4 +1,4 @@
-// 清洗：把 parseTcx 给的原始轨迹点修成一条每秒一个值的干净序列。
+// 清洗：把 parseTcx / parseGpx 给的原始轨迹点修成一条每秒一个值的干净序列。
 //
 // 高驰批量导出的 TCX 里，每个字段都有约 0.5% 的点是坏的：掉数字（157→15）、空标签、
 // 别的字段的值串进来（纬度里出现经度）、时间戳跳到另一次活动的时刻。坏点基本是孤立的，
@@ -184,20 +184,165 @@ export function repairDistance(dist, sec, { maxSpeed = 12, slack = 15 } = {}) {
 
 const MAX_SECONDS = 36 * 3600;
 
+/** 两个经纬度之间的球面距离（米）。 */
+export function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const rad = Math.PI / 180;
+  const p1 = lat1 * rad;
+  const p2 = lat2 * rad;
+  const dp = p2 - p1;
+  const dl = (lon2 - lon1) * rad;
+  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(Math.min(1, a)));
+}
+
 /**
- * 清洗一个活动。返回：
- *   ok         false 表示没法用（点太少、时间轴修不出来）
+ * 文件里没有手表自己累计的距离时（GPX 大多如此），按经纬度一段段加起来。
+ * 返回 { dist: Float64Array（每个原始点的累计米数，定不下来的点是 NaN）, fixes: 用上的定位点数, bad: 剔掉的坏坐标数 }，
+ * 和手表距离一样交给 toGrid 落到每秒网格上。几件要小心的事：
+ *   - 坏坐标：孤立的（0,0、别的字段串进来）先按“和前后点的中位数差太远”剔掉；连着好几个的，
+ *     表现为一步跨出去的速度不可能（> maxSpeed）。这一步的位移不计，从新位置接着算；
+ *     一分钟内又跳回原来的位置附近，说明中间那一撮都是坏的，整段作废，按直线接上。
+ *   - 停表：相邻两个原始点隔了 maxGap 秒以上，后面的流程把这段当停表（rec = 0，距离保持不变），
+ *     所以停表期间挪动的位移也不计——否则会在恢复的那一秒凭空跳出一段，算出一个假的冲刺。
+ *   - 原地不动时定位会飘：离上一个“落脚点”不到 minStep 米不算移动。跑起来以后每个点都是落脚点，
+ *     不影响配速；站着等红灯时慢慢飘出去的那几米就不会一点点攒起来。
+ *   - 有记录但没定位的点（TCX 进隧道时会有）：手表一直在记，按时间在前后两个定位点之间插值。
+ * 几个默认值是拿高驰的 137 个真实文件试出来的（它们手表距离和坐标都有）：GPS 完整的 88 次活动里，
+ * 这样算出的距离和手表距离之比中位数 0.999，平均偏离 0.8%，最大偏离 7%（scripts/check_formats.mjs gps）。
+ */
+export function gpsDistance(lat, lon, sec, { maxSpeed = 12, slack = 15, maxGap = 10, minStep = 3, spikeM = 25 } = {}) {
+  const n = lat.length;
+  const la = new Float64Array(n);
+  const lo = new Float64Array(n);
+  let have = 0;
+  for (let i = 0; i < n; i++) {
+    const ok = Math.abs(lat[i]) <= 90 && Math.abs(lon[i]) <= 180 && !(lat[i] === 0 && lon[i] === 0);
+    la[i] = ok ? lat[i] : NaN;
+    lo[i] = ok ? lon[i] : NaN;
+    if (ok) have++;
+  }
+  // 孤立的坏点：和前后几个点的中位数差出 tolM 米以上。每秒一个点时是 25 米——跑步一秒挪不了这么远，
+  // 定位自己的抖动也没这么大；几秒一个点的文件按间隔放宽，免得把拐弯处的正常点打掉
+  const laS = Float64Array.from(la);
+  const loS = Float64Array.from(lo);
+  let mid = NaN;
+  for (let i = 0; i < n && !Number.isFinite(mid); i++) mid = la[i];
+  const tolM = Math.max(spikeM, 2 * maxSpeed * typicalStep(sec));
+  const tolDeg = tolM / 111195;
+  despike(laS, { tol: tolDeg });
+  despike(loS, { tol: tolDeg / Math.max(0.2, Math.cos(((Number.isFinite(mid) ? mid : 0) * Math.PI) / 180)) });
+  let fixes = 0;
+  for (let i = 0; i < n; i++) {
+    if (Number.isNaN(laS[i]) || Number.isNaN(loS[i])) la[i] = lo[i] = NaN;
+    else fixes++;
+  }
+  let bad = have - fixes;
+
+  const dist = new Float64Array(n).fill(NaN);
+  const hop = (a, b) => haversine(la[a], lo[a], la[b], lo[b]);
+  const tooFar = (a, b, d) => d > maxSpeed * Math.max(1, sec[b] - sec[a]) + slack;
+  let cum = 0;
+  let anchor = -1; // 上一个落脚点
+  let tail = -1; // 落脚点之后最近的一个定位点，还没走出 minStep
+  let paused = false; // 上一个落脚点之后停过表
+  let before = -1; // 跳点之前的落脚点：过一会儿要是又跳回它附近，中间那一撮就是坏坐标
+  let beforeCum = 0;
+  let hops = 0; // 跳出去以后已经记了几个坏点（跳回来时整撮重新数，免得数两遍）
+  // 从落脚点 a 走到 b，共 d 米；中间的点（没定位的、没走出 minStep 的）按时间摊开
+  const link = (a, b, d) => {
+    const span = sec[b] - sec[a];
+    if (span > 0) for (let j = a + 1; j < b; j++) dist[j] = cum + (d * (sec[j] - sec[a])) / span;
+    cum += d;
+    dist[b] = cum;
+    anchor = b;
+    tail = -1;
+  };
+  for (let i = 0; i < n; i++) {
+    if (i > 0 && sec[i] - sec[i - 1] > maxGap) {
+      // 停表了：停之前还没走出 minStep 的那一小段先补上
+      if (tail > anchor) link(anchor, tail, hop(anchor, tail));
+      paused = true;
+      before = -1;
+    }
+    if (Number.isNaN(la[i])) continue;
+    if (anchor < 0 || paused) {
+      // 第一个定位点，或者停表后的第一个定位点：从这里重新落脚，不计位移
+      dist[i] = cum;
+      anchor = i;
+      tail = -1;
+      paused = false;
+      continue;
+    }
+    if (before >= 0 && sec[i] - sec[before] > 60) before = -1;
+    const d = hop(anchor, i);
+    if (tooFar(anchor, i, d)) {
+      if (before >= 0 && !tooFar(before, i, hop(before, i))) {
+        // 跳回来了：中间那一撮作废，从跳出去之前的位置接到这里
+        for (let j = before + 1; j < i; j++) {
+          if (!Number.isNaN(la[j])) bad++;
+          dist[j] = NaN;
+        }
+        bad -= hops;
+        cum = beforeCum;
+        link(before, i, hop(before, i));
+        before = -1;
+        continue;
+      }
+      // 跳出去的这一步不计位移，从新位置接着算
+      if (before < 0) {
+        before = anchor;
+        beforeCum = cum;
+        hops = 0;
+      }
+      bad++;
+      hops++;
+      dist[i] = cum;
+      anchor = i;
+      tail = -1;
+      continue;
+    }
+    if (d < minStep) tail = i;
+    else link(anchor, i, d);
+  }
+  if (tail > anchor && !paused) link(anchor, tail, hop(anchor, tail));
+  return { dist, fixes, bad };
+}
+
+/** 相邻原始点之间的典型间隔（秒）：正的时间差的中位数，算不出来返回 1。 */
+function typicalStep(sec) {
+  const d = [];
+  for (let i = 1; i < sec.length; i++) {
+    const s = sec[i] - sec[i - 1];
+    if (s > 0) d.push(s);
+  }
+  if (!d.length) return 1;
+  d.sort((p, q) => p - q);
+  return d[d.length >> 1];
+}
+
+// 手表距离至少要盖住这么大比例的点才用它；不够（或者全是 0）就改用坐标
+const MIN_DEVICE_DIST_FRAC = 0.5;
+// 相邻两点隔得比这更久就是停表。和 toGrid 给距离、心率用的 maxGap 是同一个数
+const PAUSE_GAP = 10;
+
+/**
+ * 清洗一个活动（parseTcx / parseGpx 给的原始活动）。返回：
+ *   ok         false 表示没法用（点太少、时间轴修不出来，或者解析时就标了 problem）
  *   startMs    第一个轨迹点的时刻
  *   n          总秒数（含中途停表的时间）
  *   hr/alt/cad Float32Array[n]，没有读数的秒是 NaN
  *   dist       Float32Array[n]，累计米数，不减，全程有值
+ *   distSource dist 是哪来的：'device' 手表自己累计的；'gps' 文件里没有（或基本没有）手表距离，按经纬度算的；
+ *              'none' 两样都没有，dist 全是 0
  *   rec        Uint8Array[n]，这一秒手表是否在记录（停表期间为 0）
  *   laps       [{ startS, endS }]
  *   gpsFrac    有经纬度的点占比
- *   repairs    各字段修掉的坏点数
+ *   repairs    各字段修掉的坏点数（按坐标算距离时多一项 gps：剔掉的坏坐标）
  */
 export function cleanActivity(raw) {
   const fail = (why) => ({ ok: false, why, sport: raw.sport, startMs: raw.startMs, n: 0 });
+  if (raw.problem) return fail(raw.problem);
   if (raw.n < 30) return fail('轨迹点太少');
   const time = repairTimes(raw.ms);
   if (!Number.isFinite(time.startMs)) return fail('时间轴无法恢复');
@@ -214,10 +359,27 @@ export function cleanActivity(raw) {
   // 上限放到 260：多数设备记单脚步数（88），也有直接记双脚的（176），换算在 form.js 里做
   repairs.cad = despike(cadRaw, { tol: 20, min: 0, max: 260 });
 
-  const distRaw = Float64Array.from(raw.dist);
+  let distRaw = Float64Array.from(raw.dist);
   repairs.dist = repairDistance(distRaw, sec);
+  // 手表距离够不够用？GPX 多半根本没有这个字段；只有零星几个值时落到网格上是一级一级的台阶，也不能用
+  let distSource = 'device';
+  let haveDist = 0;
+  let maxDist = 0;
+  for (let i = 0; i < raw.n; i++) {
+    if (!Number.isFinite(distRaw[i])) continue;
+    haveDist++;
+    if (distRaw[i] > maxDist) maxDist = distRaw[i];
+  }
+  if (haveDist < MIN_DEVICE_DIST_FRAC * raw.n || !(maxDist > 0)) {
+    const g = gpsDistance(raw.lat, raw.lon, sec, { maxGap: PAUSE_GAP });
+    if (g.fixes >= 2) {
+      distRaw = g.dist;
+      distSource = 'gps';
+      repairs.gps = g.bad;
+    } else if (!haveDist) distSource = 'none';
+  }
 
-  const dist = toGrid(sec, distRaw, n, { maxGap: 10, hold: true });
+  const dist = toGrid(sec, distRaw, n, { maxGap: PAUSE_GAP, hold: true });
   // 两头和个别空洞补齐，让 dist 全程可用
   let last = 0;
   for (let i = 0; i < n; i++) {
@@ -225,11 +387,22 @@ export function cleanActivity(raw) {
     dist[i] = last;
   }
 
-  // 手表是否在记录：某一秒前后 3 秒内有原始点就算
+  // 手表是否在记录：某一秒前后 2 秒内有原始点就算
   const rec = new Uint8Array(n);
   for (let i = 0; i < raw.n; i++) {
     const g = Math.round(sec[i]);
     for (let k = Math.max(0, g - 2); k <= Math.min(n - 1, g + 2); k++) rec[k] = 1;
+  }
+  // 不是每秒一个点的设备（佳明的“智能记录”、手机 App，几秒一个点）：两点之间隔着六七秒是正常节奏，不是停表，
+  // 只要不超过 PAUSE_GAP 就算一直在记。每秒一个点的文件不走这里，照上面的规则：隔了六秒以上没有点就是没在记。
+  const sparse = typicalStep(sec) > 1.5;
+  if (sparse) {
+    for (let i = 1; i < raw.n; i++) {
+      const gap = sec[i] - sec[i - 1];
+      if (!(gap > 0 && gap <= PAUSE_GAP)) continue;
+      const to = Math.min(n - 1, Math.round(sec[i]));
+      for (let k = Math.max(0, Math.round(sec[i - 1])); k <= to; k++) rec[k] = 1;
+    }
   }
 
   let gps = 0;
@@ -251,8 +424,10 @@ export function cleanActivity(raw) {
     points: raw.n,
     hr: toGrid(sec, hrRaw, n, { maxGap: 10 }),
     alt: toGrid(sec, altRaw, n, { maxGap: 30 }),
-    cad: toGrid(sec, cadRaw, n, { maxGap: 5 }),
+    // 步频变得快，每秒一个点时只在 5 秒以内的空当里插值；几秒一个点的文件放宽到和心率一样
+    cad: toGrid(sec, cadRaw, n, { maxGap: sparse ? PAUSE_GAP : 5 }),
     dist,
+    distSource,
     rec,
     laps,
     gpsFrac: gps / raw.n,

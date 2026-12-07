@@ -1,9 +1,9 @@
-// 长卷：把全部路跑按时间从左到右画成一幅风景。画里的每样东西都是数据：
-//   山顶的轮廓      当前能力 VDOT（页面上最要紧的一个数，所以给了画里最显眼的一条线）
-//   山上的林线      有氧估计（心率模型推算 × 标定）：林子长到这个高度为止，再往上是裸露的山岩。
-//                   当前能力 = 有氧估计和近期实测里高的那个，所以林线不会高过山顶；林子一直长到山顶的地方，两者相等
+// 长卷：把全部路跑按时间从左到右画成一幅风景。画里的每样东西都是数据（括号里是页面上的叫法）：
+//   山顶的轮廓      当前能力 VDOT（“VDOT 跑力”；页面上最要紧的一个数，所以给了画里最显眼的一条线）
+//   山上的林线      有氧估计（“心率推算跑力”：心率模型推算 × 校准系数）：林子长到这个高度为止，再往上是裸露的山岩。
+//                   当前能力 = 有氧估计和近期实测（“实跑跑力”）里高的那个，所以林线不会高过山顶；林子一直长到山顶的地方，两者相等
 //   田野里的花      每次路跑：越高配速越快，越大跑得越远，越红心率越高
-//   河              近 8 周平均周跑量，河面越宽跑得越多（近岸在画框底边，远岸的位置就是读数）
+//   河              近 8 周平均周跑量（“周跑量（近 8 周平均）”），河面越宽跑得越多（近岸在画框底边，远岸的位置就是读数）
 //   天色            季节（按日期算，夏暖冬冷；默认北半球）
 //   雾              数据不足、给不出能力估计的那几周
 // 这个文件只算几何（纯函数，可在 Node 里测）：scrollModel 给出各条线和各朵花在画面上的位置，
@@ -11,7 +11,7 @@
 // 油画和 SVG 用的是同一份坐标，所以墨线正好压在山脊上。
 
 import { pace, fixed, duration } from '../../core/format.js';
-import { esc, monthTicks, paceTicks, niceTicks } from '../charts.js';
+import { esc, monthTicks, paceTicks, niceTicks, textW } from '../charts.js';
 
 const DAY = 86400e3;
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -59,8 +59,10 @@ export function leafTone(ms, tzOffsetMin = 480) {
  *   vdot / pace / km         三把尺：{ min, max, y(值), ticks }，各管一段高度
  *   skyline, front           [[ [x, y], … ], …] 几段折线：当前能力（山顶的轮廓）、有氧估计（林线）
  *   bank                     [[x, y], …] 河的远岸
- *   fog                      [[x0, x1], …] 起雾的区间
- *   flowers                  [{ id, x, y, r, heat, title, clipped }]
+ *   fog                      [[x0, x1], …] 起雾的区间；fogWhy 和它一一对应：'nohr'（里面的周多半是跑得够、心率不够）或 'thin'（跑得太少）
+ *   flowers                  [{ id, x, y, r, heat, hr, title, clipped }]
+ *                            hr 是这次跑步的心率覆盖（'full' / 'partial' / 'none'）；只有 'full' 的 heat 是数（0…1），
+ *                            其余是 NaN，画成藤黄（strokes.js 的 flowerColor 认 NaN）
  */
 export function scrollModel(res, { W = SIZE.W, H = SIZE.H } = {}) {
   const roads = (res && res.roads) || [];
@@ -95,6 +97,12 @@ export function scrollModel(res, { W = SIZE.W, H = SIZE.H } = {}) {
     at = run[run.length - 1][0];
   }
   if (right - at > 6) fog.push([at, right]);
+  // 每段雾主要是怎么来的：里面给不出估计的那几周，至少一半是“跑得够、心率不够”时是 'nohr'，否则是 'thin'（跑得太少，或者说不清）
+  const fogWhy = fog.map(([a, b]) => {
+    const inside = tl.filter((p) => !(p.ok && Number.isFinite(p.vdot)) && X(p.endMs) > a + 1e-6 && X(p.endMs) < b - 1e-6);
+    const nohr = inside.filter((p) => p.reason === 'nohr').length;
+    return nohr > 0 && nohr * 2 >= inside.length ? 'nohr' : 'thin';
+  });
 
   // 最下面：河。近岸是画框底边，远岸的高度 = 周跑量
   const riverH = Math.round(F.h * 0.17);
@@ -120,16 +128,22 @@ export function scrollModel(res, { W = SIZE.W, H = SIZE.H } = {}) {
   const flowers = runs.map(({ a, p }) => {
     const s = a.summary;
     const km = s.distance / 1000;
-    const hrr = span > 0 && Number.isFinite(s.hrRun) ? (s.hrRun - res.hrRest) / span : NaN;
+    // 心率齐全的才上心率色。没有心率、只记了一截的，heat 是 NaN，画成藤黄的花——
+    // 不能塞一个中间值：那样画出来是“中等强度”的紫色，和真的中等强度分不开
+    const cover = a.hrCover || null;
+    const hr = cover ? cover.level : Number.isFinite(s.hrRun) ? 'full' : 'none';
+    const hrr = span > 0 && hr === 'full' && Number.isFinite(s.hrRun) ? (s.hrRun - res.hrRest) / span : NaN;
     const day = new Date(a.startMs + tz * 60e3).toISOString().slice(0, 10);
+    const hrText = hr === 'none' || !Number.isFinite(s.hrRun) ? '没有心率记录' : hr === 'partial' ? `心率只记了 ${Math.round(cover.frac * 100)}%（那一截平均 ${fixed(s.hrRun, 0)}）` : `平均心率 ${fixed(s.hrRun, 0)}`;
     return {
       id: a.id,
       x: X(a.startMs),
       y: pY(Math.min(p, pmax)),
       r: 2.6 + 1.9 * Math.sqrt(Math.max(km, 0)),
-      heat: Number.isFinite(hrr) ? Math.max(0, Math.min(1, (hrr - 0.55) / 0.35)) : 0.5,
+      heat: Number.isFinite(hrr) ? Math.max(0, Math.min(1, (hrr - 0.55) / 0.35)) : NaN,
+      hr,
       clipped: p > pmax,
-      title: `${day}：${fixed(km, 1)} km，${duration(s.recS)}，配速 ${pace(s.vRun)}/km，平均心率 ${fixed(s.hrRun, 0)}。点开看这次跑步`,
+      title: `${day}：${fixed(km, 1)} km，${duration(s.recS)}，配速 ${pace(s.vRun)}/km，${hrText}。点开看这次跑步`,
     };
   });
 
@@ -158,6 +172,7 @@ export function scrollModel(res, { W = SIZE.W, H = SIZE.H } = {}) {
     front,
     bank,
     fog,
+    fogWhy,
     flowers,
     // 能给出估计的每一周：游标可以停在这些地方。i 是时间线上的下标
     weeks: ok.map((p) => ({ i: tl.indexOf(p), x: X(p.endMs), y: vY(p.vdot), v: p.vdot, day: new Date(p.endMs - 1 + tz * 60e3).toISOString().slice(0, 10) })),
@@ -187,6 +202,13 @@ export function weekAt(m, x) {
 const pts = (line) => line.map(([x, y]) => `${r1(x)},${r1(y)}`).join(' ');
 
 /**
+ * 山顶上的读数（“现在 43.2”“2026-10-28 43.4”）平时写在点的右边；太靠画框右边、写不下时改写到左边。
+ * 宽度按中等宽度下放大了的字（15）算：带日期的读数比较长，要早一点翻过去，不然会伸到画框外面。
+ * 画框外的标注（callouts.js）让路时用的是同一条规矩。
+ */
+export const labelFlips = (m, x, text) => x > m.right - Math.max(96, textW(text, 15) + 16);
+
+/**
  * 读数用的那一层：墨线压在山脊和河岸上，左边三把尺，底下是月份，每朵花上有一个看不见的可点的圆。
  * 这一层不带任何颜料质感——位置以它为准。
  * marks 是游标：[{ x, y, color, label }]，每个画一根竖线、山顶上一个点和一个读数，画框上沿还有一个小三角。不传就只标“现在”。
@@ -200,7 +222,7 @@ export function scrollSvg(m, marks) {
   const o = [`<svg class="scroll-ink" viewBox="0 0 ${m.W} ${m.H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="长卷：${m.runs} 次路跑，${m.from} 到 ${m.to}">`];
   // 横向的对读线：很淡，只为了把左边的刻度引到画里
   o.push('<g class="guide">');
-  for (const v of m.vdot.ticks) o.push(`<line x1="${left}" x2="${right}" y1="${r1(m.vdot.y(v))}" y2="${r1(m.vdot.y(v))}"/>`);
+  if (m.skyline.length) for (const v of m.vdot.ticks) o.push(`<line x1="${left}" x2="${right}" y1="${r1(m.vdot.y(v))}" y2="${r1(m.vdot.y(v))}"/>`);
   for (const p of m.pace.ticks) o.push(`<line x1="${left}" x2="${right}" y1="${r1(m.pace.y(p))}" y2="${r1(m.pace.y(p))}"/>`);
   o.push('</g>');
   // 墨线：林线（有氧估计，细）、山顶的轮廓（当前能力，粗）、河的远岸（周跑量）
@@ -210,11 +232,13 @@ export function scrollSvg(m, marks) {
   for (const run of m.skyline) o.push(`<polyline points="${pts(run)}"/>`);
   o.push('</g>');
   if (m.bank.length) o.push(`<polyline class="ridge bank" points="${pts(m.bank)}"/>`);
-  // 雾里写一句，免得被当成“能力掉到了零”
-  for (const [a, b] of m.fog) if (b - a > 64) o.push(`<text class="fogtext" x="${r1((a + b) / 2)}" y="${r1(m.fieldTop - 34)}" text-anchor="middle">数据不足</text>`);
+  // 雾里写一句，免得被当成“能力掉到了零”。跑得够、只是没有心率的那几段写明白，别让人以为是练少了
+  m.fog.forEach(([a, b], i) => {
+    if (b - a > 64) o.push(`<text class="fogtext" x="${r1((a + b) / 2)}" y="${r1(m.fieldTop - 34)}" text-anchor="middle">${m.fogWhy && m.fogWhy[i] === 'nohr' ? '没有心率' : '数据不足'}</text>`);
+  });
   // 山顶上的读数：历史最高（墨色），和每根游标处的值
   const label = (x, y, text, color) => {
-    const end = x > right - 96;
+    const end = labelFlips(m, x, text);
     return `<text class="marktext${color ? ' hair' : ''}" x="${r1(x + (end ? -7 : 7))}" y="${r1(y - 8)}" text-anchor="${end ? 'end' : 'start'}"${color ? ` style="fill:${color}"` : ''}>${esc(text)}</text>`;
   };
   if (m.best && !cursors.some((c) => Math.abs(c.x - m.best.x) < 1)) o.push(`<g class="best"><circle class="markdot" cx="${r1(m.best.x)}" cy="${r1(m.best.y)}" r="3.2"/>${label(m.best.x, m.best.y, `最高 ${fixed(m.best.v)}`)}</g>`);
@@ -231,16 +255,19 @@ export function scrollSvg(m, marks) {
   // 三把尺
   o.push('<g class="rule">');
   const tick = (y, label) => `<line x1="${left - 5}" x2="${left}" y1="${r1(y)}" y2="${r1(y)}"/><text x="${left - 8}" y="${r1(y + 4)}" text-anchor="end">${esc(label)}</text>`;
-  for (const v of m.vdot.ticks) o.push(tick(m.vdot.y(v), v));
+  // 贴着上沿的刻度会顶到尺的名字（“VDOT 跑力”两行），不标。一周也估不出来（比如全没有心率）时画里没有山，这把尺整个不要
+  const hills = m.skyline.length > 0;
+  if (hills) for (const v of m.vdot.ticks) if (m.vdot.y(v) > top + 37) o.push(tick(m.vdot.y(v), v));
   // 最下面的配速刻度如果挨着河的刻度，就不标了，免得字叠在一起
   for (const p of m.pace.ticks) if (m.pace.y(p) < m.km.y(m.km.max) - 15) o.push(tick(m.pace.y(p), `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')}`));
   for (const k of m.km.ticks) o.push(tick(m.km.y(k), k === m.km.max ? `${k} km` : k));
-  o.push(`<text class="unit" x="${left - 8}" y="${top + 12}" text-anchor="end">VDOT</text>`);
+  // 尺的名字写在刻度上面的那一小块空里：VDOT 跑力分两行（画框左边只有 50 宽，一行放不下）
+  if (hills) o.push(`<text class="unit" x="${left - 8}" y="${top + 11}" text-anchor="end">VDOT</text><text class="unit" x="${left - 8}" y="${top + 25}" text-anchor="end">跑力</text>`);
   o.push(`<text class="unit" x="${left - 8}" y="${m.fieldTop + 8}" text-anchor="end">配速</text>`);
-  // 月份
+  // 月份。字挤的时候隔着标；让位按中等宽度下放大了的字（14）算，放大以后也不叠
   let free = -Infinity;
   for (const t of m.months) {
-    const w = t.label.length * 9;
+    const w = Math.max(t.label.length * 9, textW(t.label, 14) + 2);
     o.push(`<line x1="${r1(t.x)}" x2="${r1(t.x)}" y1="${bottom}" y2="${bottom + 4}"/>`);
     if (t.x - w / 2 < free) continue;
     free = t.x + w / 2 + 4;
@@ -252,7 +279,7 @@ export function scrollSvg(m, marks) {
   m.weeks.forEach((w, k) => {
     const x0 = Math.max(left, w.x - 7, k ? (m.weeks[k - 1].x + w.x) / 2 : -Infinity);
     const x1 = Math.min(right, w.x + 7, k + 1 < m.weeks.length ? (w.x + m.weeks[k + 1].x) / 2 : Infinity);
-    o.push(`<rect x="${r1(x0)}" y="${top}" width="${r1(x1 - x0)}" height="${bottom - top}" data-act="cursor" data-i="${w.i}"><title>截至 ${w.day} 的这一周：当前能力 ${fixed(w.v)}。点一下或拖过来，下面换成这一周</title></rect>`);
+    o.push(`<rect x="${r1(x0)}" y="${top}" width="${r1(x1 - x0)}" height="${bottom - top}" data-act="cursor" data-i="${w.i}"><title>截至 ${w.day} 的这一周：VDOT 跑力 ${fixed(w.v)}。点一下或拖过来，下面换成这一周</title></rect>`);
   });
   o.push('</g>');
   // 每朵花一个可点的圆（透明），悬停出数，点开看那次跑步

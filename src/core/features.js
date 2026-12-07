@@ -1,5 +1,7 @@
 // 从清洗后的每秒序列算出分析要用的量：速度、坡度、等效平地速度、爬升，以及活动级的概况。
 
+import { isRunningSport, TRAIL_RUNNING, INDOOR_RUNNING } from './sport.js';
+
 /** Minetti 等 (2002) 跑步能量消耗，J/(kg·m)，i 为坡度（升高/水平距离，小数）。 */
 export function minettiCost(i) {
   return 155.4 * i ** 5 - 30.4 * i ** 4 - 43.3 * i ** 3 + 46.3 * i ** 2 + 19.5 * i + 3.6;
@@ -170,14 +172,28 @@ export function addFeatures(c) {
 
 /**
  * 路跑 / 越野 / 其它 的判别。只有 road 进入心率-配速和成绩分析。
- * 阈值是按这份数据定的（见 README “活动分类”）：
+ *
+ * 先看文件自己怎么说（c.sport，归一过，见 sport.js），再看数据：
+ *   - 别的运动（Biking、cycling、hiking …）：其它
+ *   - 文件明说是越野跑：越野。不管爬升多少 —— 越野赛里有平路，爬升不到门槛不等于是路跑
+ *   - 文件明说是跑步机 / 室内 / 虚拟跑：室内。不管有没有 GPS 点 —— 这类文件常带一条模拟出来的轨迹，
+ *     距离和配速不是在路上跑出来的
+ *   - 只说了“跑步”（'Running'）或者什么都没说（''）：全看数据，就是下面这几条。
+ *     高驰不管路跑越野都写 running，所以通用的“跑步”不能省掉这一步
+ * 声明只用来排除：没有哪种写法能跳过数据检查直接算路跑。
+ *
+ * 看数据的阈值是按这份数据定的（见 README “活动分类”）：
  *   - 无 GPS（跑步机/室内）：距离来自加速度计，配速不可靠
  *   - 越野/爬山：每公里爬升 > 20 m
  *   - 非跑步（走路、徒步）：跑动时的步频中位数 < 140 步/分，或跑动时间不到记录时间的 30%
+ *
+ * 返回 { kind, why, declared }：declared 为真表示这个结论是照文件的声明给的，不是从数据里判出来的。
  */
 export function classify(c) {
   const s = c.summary;
-  if (c.sport && c.sport !== 'Running') return { kind: 'other', why: `运动类型 ${c.sport}` };
+  if (c.sport && !isRunningSport(c.sport)) return { kind: 'other', why: `运动类型 ${c.sport}`, declared: true };
+  if (c.sport === TRAIL_RUNNING) return { kind: 'trail', why: '文件里标的是越野跑', declared: true };
+  if (c.sport === INDOOR_RUNNING) return { kind: 'indoor', why: '文件里标的是跑步机 / 室内 / 虚拟跑', declared: true };
   if (s.distance < 1000 || s.runS < 300) return { kind: 'other', why: '太短' };
   if (s.gpsFrac < 0.5) return { kind: 'indoor', why: `GPS 点只占 ${Math.round(s.gpsFrac * 100)}%` };
   if (s.upPerKm > 20) return { kind: 'trail', why: `每公里爬升 ${Math.round(s.upPerKm)} m` };

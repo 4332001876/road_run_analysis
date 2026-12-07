@@ -40,9 +40,17 @@ const MIST = pal(['#efeae0', '#e6e3ef', '#f4efe4', '#e2e8ee']);
 const COOL = hex('#3558d2');
 const MID = hex('#a652c6');
 const HOT = hex('#e8391a');
+/**
+ * 没有心率的花：藤黄，像田里的毛茛。黄是蓝—紫—红那把尺上没有的颜色（还正好是紫的对色），
+ * 一眼看得出“这是另一种花”，不会被读成某个强度；又是实打实的颜料色，不像灰白那样看着像枯了、褪了色。
+ */
+export const FLOWER_NEUTRAL = hex('#f2bc1b');
+/** 毛茛的花心偏赭，罂粟那几种的花心偏紫：前面托着的那一瓣往这个颜色里压一点。 */
+const HEART = { hr: [70, 26, 70], none: [150, 78, 12] };
 
-/** 花的颜色：心率从低到高，矢车菊蓝 → 紫 → 罂粟红。 */
+/** 花的颜色：心率从低到高，矢车菊蓝 → 紫 → 罂粟红。heat 不是数（这次跑步没有心率，或只记了一截）时是藤黄。 */
 export function flowerColor(heat) {
+  if (!Number.isFinite(heat)) return FLOWER_NEUTRAL.slice();
   const t = clamp(heat, 0, 1);
   return t < 0.5 ? lerp(COOL, MID, t * 2) : lerp(MID, HOT, t * 2 - 1);
 }
@@ -239,6 +247,10 @@ export function paintPlan(m, seed = 7) {
   const top0 = columns(shapes, left - 60, right + 60);
   const lay = columns(smoothShapes, left - 60, right + 60);
   const wood = columns(m.front, left, right);
+  // 林线在哪些横向范围里有数据。山上没有林线的地方不画林子：林线是心率推算出来的，没有它就没有林子的高度可言，
+  // 画一片出来等于凭空造了一条林线（只有实测成绩撑着的山、心率不够标定的数据都是这样）
+  const wooded = m.front.map((run) => [run[0][0], run[run.length - 1][0]]);
+  const hasWood = (x) => wooded.some(([a, b]) => x >= a - 1 && x <= b + 1);
   const mountain = (shape, k) => {
     const data = m.skyline[k];
     const d0 = data[0][0];
@@ -252,11 +264,12 @@ export function paintPlan(m, seed = 7) {
       const ry = top0.y(ix(x));
       if (!(y >= ry - 2)) return null;
       // 林线：没有数据的山肩上，林子离山顶的距离照着最近的那一头
-      const wy = wood.y(clamp(x, d0, d1));
-      const ridgeAtEnd = lay.y(clamp(x, d0, d1));
+      const xw = clamp(x, d0, d1);
+      const wy = wood.y(xw);
+      const ridgeAtEnd = lay.y(xw);
       const line = Number.isFinite(wy) ? ry + Math.max(0, wy - ridgeAtEnd) : ry + 16;
       // 林子的上沿是毛的（几个像素），准确的林线由墨线给
-      const forest = y > line + (patch(x / 13, 3.3) - 0.5) * 6;
+      const forest = hasWood(xw) && y > line + (patch(x / 13, 3.3) - 0.5) * 6;
       const d = clamp((y - ry) / Math.max(30, base - ry), 0, 1);
       const s = lay.slope(ix(x));
       // 山岩一块面一块面地受光：大的明暗跟着坡向（往右升的受光），小的明暗是岩面自己的起伏
@@ -459,7 +472,7 @@ export function paintPlan(m, seed = 7) {
     // 左瓣朝光，亮一点；右瓣本色；前瓣在下面，暗一点
     add(flowerS, f.x - r * 0.42, f.y - r * 0.16, -Math.PI / 2 - 0.55 + tilt + (R() - 0.5) * 0.2, r * 1.25, r * 0.86, jit(lerp(c, [255, 238, 214], 0.18), 6));
     add(flowerS, f.x + r * 0.42, f.y - r * 0.16, -Math.PI / 2 + 0.55 + tilt + (R() - 0.5) * 0.2, r * 1.25, r * 0.86, jit(c, 6));
-    add(flowerS, f.x + (R() - 0.5) * r * 0.1, f.y + r * 0.24, tilt + (R() - 0.5) * 0.2, r * 1.5, r * 0.78, jit(lerp(c, [70, 26, 70], 0.2), 6));
+    add(flowerS, f.x + (R() - 0.5) * r * 0.1, f.y + r * 0.24, tilt + (R() - 0.5) * 0.2, r * 1.5, r * 0.78, jit(lerp(c, Number.isFinite(f.heat) ? HEART.hr : HEART.none, Number.isFinite(f.heat) ? 0.2 : 0.3), 6));
   }
 
   return {

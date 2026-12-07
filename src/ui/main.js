@@ -4,6 +4,7 @@ import { loadInputs } from '../core/files.js';
 import { analyze } from '../core/analysis.js';
 import { buildReport, latestPoint } from '../core/report.js';
 import { render } from './view.js';
+import { unsupported, author } from './guide.js';
 import { scrollModel, frame, SIZE, weekAt } from './paint/scroll.js';
 import { droppedFiles } from './drop.js';
 import { paintPlan, blankPlan } from './paint/strokes.js';
@@ -27,8 +28,10 @@ export function createApp({ window, document }) {
     // 游标停在时间线的哪一周、和哪一周对照。null 都表示“现在”（最近一个能给出预测的周）
     cursor: null,
     ref: null,
-    // 哪些折叠着的部分是打开的
-    open: { strips: false, back: false },
+    // 哪些折叠着的部分是打开的：画下面的其它曲线，和第四行底下的四扇门
+    open: { strips: false, pbs: false, acts: false, settings: false, methods: false, guide: false },
+    // “怎么导出跑步记录”里正在看哪一家的办法
+    brand: 'coros',
     // 长卷上的墨线（准确读数）开着没有
     ink: true,
     // 长卷是不是换成了传统图表（同样的数据、同样的坐标，画成线、点、面积）
@@ -37,6 +40,8 @@ export function createApp({ window, document }) {
     scrollKey: 0,
     detailId: null,
     filter: 'road',
+    // 是不是打开页面后的第一次渲染：只有这一次，首页上邀请的那几行字带进场动画
+    enter: true,
   };
 
   // 正在一笔一笔画着的那幅画。换了一幅，就把上一幅停下
@@ -44,14 +49,31 @@ export function createApp({ window, document }) {
 
   const draw = () => {
     const html = render(state);
+    state.enter = false;
     // 画好的（或正在画的）那张 canvas：页面重画以后要的还是同一幅（data-key 相同），就把它留下，不重画
     const painted = root.querySelector('canvas.scroll-paint');
     root.innerHTML = html;
     const canvas = root.querySelector('canvas.scroll-paint');
-    if (!canvas) return;
-    if (painted && painted.dataset && painted.dataset.key === canvas.dataset.key && canvas.parentNode) canvas.parentNode.replaceChild(painted, canvas);
-    else startPainting(canvas);
+    if (canvas) {
+      if (painted && painted.dataset && painted.dataset.key === canvas.dataset.key && canvas.parentNode) canvas.parentNode.replaceChild(painted, canvas);
+      else startPainting(canvas);
+    }
+    syncThumb();
   };
+
+  // 右缘的拇指索引：滚到哪一节，哪个标签变黑。只改那几个标签的类名，不重画页面
+  function syncThumb() {
+    if (!root.querySelectorAll || !(window.innerHeight > 0)) return;
+    const tabs = Array.from(root.querySelectorAll('.thumb a'));
+    let on = 0;
+    tabs.forEach((a, i) => {
+      const el = root.querySelector(a.getAttribute('href'));
+      if (el && el.getBoundingClientRect().top < window.innerHeight * 0.4) on = i;
+    });
+    tabs.forEach((a, i) => a.classList.toggle('on', i === on));
+  }
+  if (window.addEventListener) window.addEventListener('scroll', syncThumb, { passive: true });
+
 
   /**
    * 在一张空 canvas 上开始画。首页和读取中画的是只刷了底色的空画布；有了数据就画长卷。
@@ -114,7 +136,7 @@ export function createApp({ window, document }) {
       state.phase = 'loading';
       draw();
     } else {
-      state.note = '正在重新计算……';
+      state.note = '正在重新算……';
       draw();
     }
     await later(() => {
@@ -127,7 +149,19 @@ export function createApp({ window, document }) {
       rebuild();
     });
     state.phase = 'ready';
-    state.note = state.res.roads.length ? '' : '没有找到路跑活动。';
+    const failed = state.all.filter((a) => !a.ok);
+    const odd = unsupported(state.skipped);
+    // 画下面那句交代：先说读不了的格式（可以发给作者），再说打开了却读不出东西的文件。一个和几个分开说，不说“它们”指一个
+    const them = (n) => (n > 1 ? '这些文件' : '它');
+    const notes = [];
+    if (!state.res.roads.length) notes.push('这些文件里没有路跑。');
+    if (odd.n) notes.push(`有 ${odd.n} 个文件是 ${odd.kinds.join('、')} 格式，这里还读不了，先跳过了。愿意的话，可以把${them(odd.n)}发给${author()}，好把这种格式加上。`);
+    if (failed.length) {
+      const f = failed[0];
+      const lead = `${notes.length ? '还有' : '有'} ${failed.length} 个文件读不出跑步记录`;
+      notes.push(failed.length > 1 ? `${lead}，比如 ${f.file}：${f.why}。到最下面“全部活动”里选“全部”，能看到每一个的原因。` : `${lead}：${f.file}，${f.why}。`);
+    }
+    state.note = notes.join(' ');
     draw();
   }
 
@@ -139,6 +173,7 @@ export function createApp({ window, document }) {
     state.progress = { done: 0, total: 0, name: '' };
     state.res = null;
     state.detailId = null;
+    state.open.guide = false;
     draw();
     try {
       let last = 0;
@@ -150,10 +185,14 @@ export function createApp({ window, document }) {
           draw();
         }
       });
-      if (!out.all.length) throw new Error('没有找到 TCX 文件。请选高驰导出的 zip，或者 .tcx 文件。');
+      if (!out.all.length) {
+        const odd = unsupported(out.skipped);
+        throw new Error(odd.n ? `${odd.n > 1 ? `这 ${odd.n} 个文件都是` : '这个文件是'} ${odd.kinds.join('、')} 格式，这里还读不了。愿意的话，可以把${odd.n > 1 ? '这些文件' : '它'}发给${author()}，好把这种格式加上；或者照右边的办法，重新导一份 TCX 或 GPX。` : '没有找到能读的跑步记录。请选手表导出的 zip，或者 .tcx、.gpx 文件。');
+      }
       state.acts = out.acts;
       state.all = out.all;
       state.skipped = out.skipped;
+      state.dupes = out.dupes;
       await runAnalysis();
     } catch (e) {
       state.phase = 'error';
@@ -243,6 +282,11 @@ export function createApp({ window, document }) {
     },
     filter: (data) => {
       state.filter = data.v;
+      draw();
+    },
+    // “怎么导出跑步记录”：换一家看
+    brand: (data) => {
+      state.brand = data.k;
       draw();
     },
   };

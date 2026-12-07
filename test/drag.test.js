@@ -6,7 +6,7 @@ import { weekAt } from '../src/ui/paint/scroll.js';
 import { createApp } from '../src/ui/main.js';
 import { fakePage } from './helpers/page.js';
 import { makeZip } from './helpers/zip.js';
-import { syntheticExport } from './helpers/synth.js';
+import { syntheticExport, simulate, plans, toTcx, toGpx } from './helpers/synth.js';
 
 const fileEntry = (name) => ({ isFile: true, isDirectory: false, name, file: (ok) => ok({ name }) });
 /** 假的文件夹条目：像浏览器那样分批给（每批 batch 个），读完了给一个空的。 */
@@ -121,7 +121,68 @@ test('把文件拖到页面上：经过时画布亮一圈，松手就读；拖�
   await new Promise((r) => setTimeout(r, 20));
   await settled(app3);
   assert.equal(app3.state.phase, 'error');
-  assert.match(page3.root.innerHTML, /没有找到 TCX 文件/);
+  const hint = page3.root.innerHTML.match(/<p class="error">([^<]*)<\/p>/);
+  assert.ok(hint, '提示写在画布下面');
+  assert.match(hint[1], /没有找到能读的跑步记录/);
+  for (const s of ['zip', '.tcx', '.gpx']) assert.ok(hint[1].includes(s), `提示里说了可以拖 ${s}`);
+  assert.match(page3.root.innerHTML, /<div class="scroll-stage" data-act="pick">/, '回到首页的空画布，可以再拖');
+
+  // 读文件夹出错：页面上说出来，不是悄悄没反应
+  const page4 = draggablePage();
+  const app4 = createApp(page4);
+  const broken = { isFile: false, isDirectory: true, createReader: () => ({ readEntries: (ok, fail) => fail(new Error('拒绝访问')) }) };
+  page4.listeners.drop(ev({ dataTransfer: { types: ['Files'], files: [], items: [item(broken)] } }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(app4.state.phase, 'error');
+  assert.match(page4.root.innerHTML, /<p class="error">[^<]*拒绝访问[^<]*<\/p>/);
+});
+
+test('拖进来的是 GPX：散着的文件、文件夹里的、和 TCX 混着的，都读得出来；同一次跑步的两种格式只算一次', async () => {
+  const runs = [];
+  const t0 = Date.UTC(2025, 2, 3, 12);
+  for (let w = 0; w < 9; w++) {
+    [plans.easy(30, 2.9), plans.tempo(3.9), plans.intervals(4, 4.5)].forEach((plan, i) => {
+      runs.push({ base: `${w}_${i}`, sim: simulate(plan, { a: 153 - w * 0.5, noise: 2, seed: w * 10 + i }), startMs: t0 + (w * 7 + i * 2) * 86400e3 });
+    });
+  }
+  const gpx = (r) => new File([toGpx(r.sim, { startMs: r.startMs, flavor: 'gpxtpx' })], `${r.base}.gpx`);
+  const tcx = (r) => new File([toTcx(r.sim, { startMs: r.startMs })], `${r.base}.tcx`);
+  const ev = (extra) => ({ preventDefault: () => {}, ...extra });
+
+  // 散着拖 27 个 .gpx
+  const page = draggablePage();
+  const app = createApp(page);
+  page.listeners.drop(ev({ dataTransfer: { types: ['Files'], files: runs.map(gpx), items: [] } }));
+  await new Promise((r) => setTimeout(r, 20));
+  await settled(app);
+  assert.equal(app.state.phase, 'ready', app.state.error);
+  assert.equal(app.state.acts.length, 27);
+  assert.ok(app.state.acts.every((a) => a.format === 'gpx' && a.distSource === 'gps' && a.kind === 'road'));
+  assert.ok(app.state.scroll.weeks.length >= 4, '估得出实力，游标有地方停');
+
+  // 拖一个文件夹：里面一层是 .tcx，子文件夹里是同一批跑步的 .gpx，还有不相干的文件
+  const entry = (file) => ({ isFile: true, isDirectory: false, name: file.name, file: (ok) => ok(file) });
+  const sub = dirEntry('gpx', [...runs.map((r) => entry(gpx(r))), entry(new File(['x'], '说明.txt'))], 5);
+  const top = dirEntry('导出', [...runs.slice(0, 20).map((r) => entry(tcx(r))), sub], 7);
+  const page2 = draggablePage();
+  const app2 = createApp(page2);
+  page2.listeners.drop(ev({ dataTransfer: { types: ['Files'], files: [{ name: '导出' }], items: [item(top)] } }));
+  await new Promise((r) => setTimeout(r, 20));
+  await settled(app2);
+  assert.equal(app2.state.phase, 'ready', app2.state.error);
+  assert.equal(app2.state.all.length, 47, '20 个 TCX + 27 个 GPX 都读了');
+  assert.equal(app2.state.acts.length, 27, '同一次跑步的两种格式只算一次');
+  assert.equal(app2.state.acts.filter((a) => a.format === 'tcx').length, 20, '两种都有的留 TCX（有手表距离）');
+  assert.equal(app2.state.acts.filter((a) => a.format === 'gpx').length, 7);
+  assert.deepEqual(app2.state.skipped, ['说明.txt']);
+  // 画上的游标照样能拖
+  const weeks = app2.state.scroll.weeks;
+  const on = { closest: (sel) => (sel === '[data-act="cursor"]' ? { dataset: { act: 'cursor', i: String(weeks[0].i) } } : null) };
+  page2.listeners.pointerdown({ target: on, clientX: 200 + weeks[0].x / 2, button: 0, preventDefault: () => {} });
+  assert.equal(app2.state.report.cursorIndex, weeks[0].i);
+  page2.listeners.pointermove({ clientX: 200 + weeks[1].x / 2, buttons: 1 });
+  assert.equal(app2.state.report.cursorIndex, weeks[1].i);
+  page2.listeners.pointerup({});
 });
 
 test('在画上按住左右拖：游标跟到指针底下最近的那一周；松手就停', async () => {

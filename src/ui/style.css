@@ -1,69 +1,77 @@
-/* 一页纸摊在桌上。纸上最上面是一幅油画长卷（src/ui/paint/），画的就是数据；其余是这幅画某一刻的切面。
-   正文不用色块和阴影，靠细线、留白、衬线字；颜色取颜料的颜色，数据最浓。 */
+/* 一张摊开的纸。第一屏是一张图版：左边是油画（src/ui/paint/，画的就是数据），右边是答案；
+   往下一行回答一个问题，左栏是问题和大字的答案，右栏是凭据。右缘一排拇指索引。
+   版式是瑞士网格那一路：粗线分行、不对称的两栏、无衬线字、特大号的数字；颜色只用颜料色，数据最浓。 */
 
 :root {
   --desk: #f0eadb;
   --paper: #fbf8f1;
   --paper-deep: #f4efe2;
   --panel: #fffdf7;
-  --ink: #33302a;
+  --ink: #2b2823;
   --ink-soft: #6a6153;
   --ink-faint: #9d9482;
   --rule: #d8cdb6;
   --rule-faint: #ebe3d2;
-  --leaf: #2f5d50;
-  --madder: #b0522c;
-  --ochre: #c08a1e;
+  --leaf: #0e7d5a;
+  --madder: #d23c1c;
+  --ochre: #dc9800;
+  --glass: #2350ba;
   --sage: #8a9a4b;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
+  --thumb: 62px;
+  --bandh: 44px;
+
+  /* 字体的回退。正文：各个系统自带的中文黑体，找不到就用系统默认的无衬线字。
+     数字：Bahnschrift（Windows）→ DIN Alternate、Avenir Next Condensed（苹果）→ Roboto Condensed（安卓）→
+     几种 Linux 上常见的窄体 → Arial。最大的那几个数字另外用 SVG 把宽度钉死（见 src/ui/type.js），换了字体版面也不动。 */
+  --sans: 'Source Han Sans SC', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', system-ui, sans-serif;
+  --num: Bahnschrift, 'DIN Alternate', 'Avenir Next Condensed', 'Roboto Condensed', 'Barlow Condensed', 'DejaVu Sans Condensed', 'Liberation Sans Narrow', 'Arial Narrow', 'Helvetica Neue', Arial, 'Source Han Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
 
   /* 纸的两张无缝贴图（都是一小段 SVG 噪声，浏览器只栅格化一次）：
      --fibre   纸的纤维颗粒，很细，240px；也压在油画上当画布的纹理；
      --foxing  旧纸受潮氧化留下的黄晕，很大、很淡，480px。 */
   --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='b' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0 0.15 0 0 0 1.1 -0.38'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23b)' opacity='.28'/%3E%3C/svg%3E");
   --foxing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='a' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.007' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.45 0 0 0 0 0.34 0 0 0 0 0.16 1.5 0 0 0 -0.6'/%3E%3C/filter%3E%3Crect width='480' height='480' filter='url(%23a)' opacity='.13'/%3E%3C/svg%3E");
-  font-family: var(--serif);
+  font-family: var(--sans);
   color: var(--ink);
 }
 
 * { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
 /* 至少一屏高：文件拖到页面空白处松手也接得住 */
 #app { min-height: 100vh; }
 
 body {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.72;
+  font-size: 14px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  background-color: var(--desk);
-  /* 从上方照下来的两片很淡的天光 */
-  background-image:
-    radial-gradient(1200px 560px at 50% -260px, rgba(255, 253, 244, 0.85), transparent 70%),
-    radial-gradient(900px 480px at 104% -80px, rgba(206, 224, 228, 0.5), transparent 68%);
-  background-repeat: no-repeat;
+  background-color: var(--paper);
+  background-image: var(--fibre), var(--foxing);
 }
 
 ::selection { background: #dfe8d8; color: var(--ink); }
 
-h1 { font-size: 23px; font-weight: 500; letter-spacing: 0.14em; margin: 0; }
-h2 { font-size: 16.5px; font-weight: 600; letter-spacing: 0.09em; margin: 0 0 10px; }
-h3 { font-size: 15px; font-weight: 600; letter-spacing: 0.06em; margin: 20px 0 6px; color: var(--leaf); }
+h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.22em; margin: 0; }
+h2 { font-size: 26px; line-height: 1.28; font-weight: 800; letter-spacing: 0.02em; margin: 4px 0 20px; }
+h3 { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; margin: 20px 0 6px; }
 small { color: var(--ink-soft); font-size: 12.5px; }
 p { margin: 0.6em 0; }
 
 button {
   font: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   letter-spacing: 0.08em;
   padding: 4px 14px;
-  border: 1px solid var(--leaf);
-  border-radius: 2px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
   background: transparent;
-  color: var(--leaf);
+  color: var(--ink);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-button:hover { background: var(--leaf); color: var(--panel); }
+button:hover { background: var(--ink); color: var(--paper); }
+button:disabled { opacity: 0.28; cursor: default; }
+button:disabled:hover { background: transparent; color: var(--ink); }
 button.secondary { color: var(--ink-soft); border-color: var(--rule); }
 button.secondary:hover { background: var(--paper-deep); color: var(--ink); }
 button.link {
@@ -74,45 +82,81 @@ button.link:hover { background: none; color: var(--madder); text-decoration-colo
 
 input, select {
   font: inherit; font-size: 13.5px; padding: 1px 4px; color: var(--ink);
-  border: none; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent;
+  border: none; border-bottom: 1px solid var(--ink-soft); border-radius: 0; background: transparent;
 }
 input[type='number'] { width: 62px; }
-select { border: 1px solid var(--rule); border-radius: 2px; padding: 1px 2px; background: var(--panel); }
-input[type='radio'] { accent-color: var(--leaf); }
-input:focus, select:focus, button:focus-visible { outline: 1px dotted var(--sage); outline-offset: 2px; }
+select { border: 1px solid var(--ink-soft); padding: 1px 2px; background: var(--panel); }
+input[type='radio'] { accent-color: var(--ink); }
+input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--glass); outline-offset: 2px; }
 
-/* ── 纸页：首页和报告都是摊在衬纸上的一页 ───────────────────────── */
+/* ── 顶上的墨色横条 ─────────────────────────────────────────────── */
 
-.landing, .report {
-  position: relative;
-  background-color: var(--paper);
-  background-image: var(--fibre), var(--foxing);
-  /* 细线、一圈留白、再一道淡线，最后是纸页落在桌上的影子 */
-  box-shadow:
-    0 0 0 1px var(--rule),
-    0 0 0 6px var(--paper),
-    0 0 0 7px var(--rule-faint),
-    0 26px 60px -34px rgba(70, 55, 25, 0.45);
+header.band {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap;
+  min-height: var(--bandh); padding: 6px 44px;
+  background: var(--ink); color: #f4efe2;
 }
+.rep .band { padding-right: calc(var(--thumb) + 44px); }
+.band .sub { font-size: 12.5px; color: #b9b09c; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.band .tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; font-size: 12.5px; color: #d8cdb6; }
+.band button { color: #f4efe2; border-color: #6a6153; }
+.band button:hover { background: #f4efe2; color: var(--ink); }
+.band button.link { color: #d8cdb6; text-decoration-color: #6a6153; }
+.band button.link:hover { background: none; color: #fff; text-decoration-color: #fff; }
+/* 开关：一个小拨钮 */
+.switch { position: relative; display: inline-flex; align-items: center; gap: 7px; letter-spacing: 0.08em; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch i { position: relative; display: inline-block; width: 26px; height: 14px; border-radius: 7px; border: 1px solid #9d9482; }
+.switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: #9d9482; transition: transform 0.15s, background 0.15s; }
+.switch input:checked + i::after { transform: translateX(12px); background: #f4efe2; }
+.switch input:focus-visible + i { outline: 2px solid #9db4ef; outline-offset: 2px; }
 
-/* ── 长卷 ───────────────────────────────────────────────────────── */
-/* 油画在 canvas 上，读数的墨线和刻度是叠在上面的一层 SVG，两层用同一份坐标 */
+.page { padding: 0 44px 90px; }
+.rep .page { padding-right: calc(var(--thumb) + 44px); }
 
-/* 外层叫 handscroll：.scroll 这个名字已经给活动表的滚动框用了 */
-.handscroll { margin: 0 0 30px; }
+/* ── 拇指索引：一直贴在右缘，一个标签一个问题 ───────────────────── */
+
+.thumb {
+  position: fixed; top: 0; right: 0; bottom: 0; width: var(--thumb); z-index: 6;
+  display: flex; flex-direction: column; background: #efe8d6; border-left: 1px solid var(--ink);
+}
+.thumb a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px;
+  text-decoration: none; color: var(--ink); border-bottom: 1px solid var(--ink); transition: background 0.15s, color 0.15s;
+}
+.thumb a:last-child { border-bottom: none; }
+.thumb svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.thumb em { font-family: var(--num); font-style: normal; font-size: 12px; letter-spacing: 0.1em; opacity: 0.7; }
+.thumb span { writing-mode: vertical-rl; font-size: 14px; font-weight: 800; letter-spacing: 0.34em; }
+.thumb a.on { background: var(--ink); color: #f4efe2; }
+.thumb a:hover:not(.on) { background: #e4dbc4; }
+
+/* ── 第一屏：一张图版。画往右走到现在，现在的右边就是答案 ───────── */
+
+/* .plate 自己也是一个尺寸容器：右边的答案栏要按它的宽度算出画框上沿在哪儿（见下面 .answer 的 margin-top） */
+.plate { display: grid; grid-template-columns: minmax(0, 1fr) 286px; column-gap: 38px; padding: 6px 0 30px; scroll-margin-top: var(--bandh); container-type: inline-size; }
+.plate-main { min-width: 0; container-type: inline-size; }
+
+/* 油画在 canvas 上，读数的墨线和刻度是叠在上面的一层 SVG，再上面是画框外的标注，三层用同一份坐标。
+   外层叫 handscroll：.scroll 这个名字已经给活动表的滚动框用了 */
+.handscroll { margin: 0; }
+/* 画的上下各留一条写标注的空（高度按画宽的比例给，--band 由页面写在元素上） */
+.tipwrap { position: relative; padding: var(--band, 0) 0; }
 .scroll-stage { position: relative; user-select: none; -webkit-user-select: none; }
-/* 拖着文件经过页面：画布外面亮一圈，松手就读 */
-.dropping .scroll-stage { outline: 2px dashed var(--leaf); outline-offset: 5px; }
-.dropping .invite .ask { color: var(--leaf); }
-/* 画布的纹理：纸纹用正片叠底压在颜料上（只盖画框里面：画框在 1040×506 的画面里是 50…1028 × 10…472），在墨线的下面 */
-.scroll-stage::before {
+/* 画框在 1040×506 的画面里是 50…1028 × 10…472。下面两层都正好盖着它：
+   ::before 画布的纹理——纸纹用正片叠底压在颜料上，在墨线的下面；
+   ::after  拖着文件经过页面时亮起来的一圈虚线，贴着画框外面画，四边离画框一样远，松手就读 */
+.scroll-stage::before, .scroll-stage::after {
   content: ''; position: absolute; pointer-events: none;
   left: 4.808%; top: 1.976%; width: 94.038%; height: 91.304%;
-  background-image: var(--fibre); mix-blend-mode: multiply; opacity: 0.9;
 }
+.scroll-stage::before { background-image: var(--fibre); mix-blend-mode: multiply; opacity: 0.9; }
+.scroll-stage::after { display: none; z-index: 1; outline: 2px dashed var(--ink); outline-offset: 3px; }
+.dropping .scroll-stage::after { display: block; }
 .scroll-paint { display: block; width: 100%; height: auto; }
 .scroll-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.scroll-ink text { font-family: var(--serif); }
+.scroll-ink text { font-family: var(--sans); }
 .scroll-ink .guide line { stroke: rgba(255, 251, 238, 0.36); stroke-width: 1; stroke-dasharray: 1 5; }
 .scroll-ink .ridge polyline, .scroll-ink polyline.ridge { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .scroll-ink .skyline polyline { stroke: #3a3560; stroke-width: 1.5; }
@@ -126,20 +170,21 @@ input:focus, select:focus, button:focus-visible { outline: 1px dotted var(--sage
   font-size: 12.5px; fill: var(--ink); font-variant-numeric: tabular-nums;
   paint-order: stroke; stroke: rgba(251, 248, 241, 0.88); stroke-width: 3.2px; stroke-linejoin: round;
 }
-.scroll-ink .fogtext { font-size: 12px; font-style: italic; fill: var(--ink-soft); letter-spacing: 0.24em; stroke-width: 2.4px; }
+.scroll-ink .fogtext { font-size: 12px; fill: var(--ink-soft); letter-spacing: 0.24em; stroke-width: 2.4px; }
 .scroll-ink .markdot { fill: var(--paper); stroke: #2c2f5e; stroke-width: 1.5; }
 /* 游标：一根实的细线，从画框顶到底 */
 .scroll-ink .cursors line { stroke-width: 1.4; stroke-opacity: 0.9; }
-.scroll-ink .cursors .marktext { font-weight: 600; }
+.scroll-ink .cursors .marktext { font-weight: 700; }
 /* 每一周一条可点的竖条：平时看不见，鼠标移上去亮一下 */
 .scroll-ink .weeks rect { fill: transparent; cursor: ew-resize; touch-action: pan-y; }
 .scroll-ink .weeks rect:hover { fill: rgba(255, 252, 240, 0.28); }
 /* 游标在画框上沿的小三角：墨线关掉以后，靠它知道游标在哪一周 */
 .scroll-ink .cursors .notch { stroke: none; }
 /* 墨线关掉：只留画。山脊、林线、岸线、对读线、雾里的字、“最高”和游标的竖线都收起来；
-   画框外面的刻度和月份、可点的地方都还在 */
+   画框外面的刻度和月份、标注、可点的地方都还在 */
 .scroll-stage.no-ink .ridge, .scroll-stage.no-ink .guide, .scroll-stage.no-ink .fogtext, .scroll-stage.no-ink .best, .scroll-stage.no-ink .cursors .hair { display: none; }
 .scroll-ink .hits circle { fill: transparent; cursor: pointer; }
+.scroll-ink .hits circle:hover { stroke: var(--paper); stroke-width: 1.8; }
 /* 传统图表模式：油画留在原地占着位置但不显示（切回来不用重画），上面垫一层普通图表；
    读数层里和图表重复的山脊线、林线、岸线、对读线收起来，游标、刻度、可点的地方照旧 */
 .scroll-stage.plain .scroll-paint { visibility: hidden; }
@@ -156,32 +201,82 @@ input:focus, select:focus, button:focus-visible { outline: 1px dotted var(--sage
 .scroll-plain .line, .scroll-plain .line polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .scroll-plain .run { stroke-width: 0.9; fill-opacity: 0.9; }
 .scroll-plain .run.slow { fill: none; stroke-width: 1.5; }
-.scroll-ink .hits circle:hover { stroke: var(--paper); stroke-width: 1.8; }
-.handscroll figcaption { margin-top: 6px; }
-.scroll-title { margin: 0 0 8px; text-align: center; font-size: 12px; letter-spacing: 0.22em; color: var(--ink-faint); }
-/* 墨线的开关：一个小拨钮 */
-.switch { position: relative; display: inline-flex; align-items: center; gap: 7px; margin-left: 1.6em; letter-spacing: 0.08em; color: var(--ink-soft); cursor: pointer; vertical-align: middle; }
-.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.switch i {
-  position: relative; display: inline-block; width: 26px; height: 14px; border-radius: 7px;
-  border: 1px solid var(--rule); background: var(--paper-deep); transition: background 0.15s, border-color 0.15s;
-}
-.switch i::after {
-  content: ''; position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--ink-faint); transition: transform 0.15s, background 0.15s;
-}
-.switch input:checked + i { border-color: var(--ink-soft); }
-.switch input:checked + i::after { transform: translateX(12px); background: var(--ink); }
-.switch input:focus-visible + i { outline: 1px dotted var(--sage); outline-offset: 2px; }
-.scroll-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 6px 26px; font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
-.scroll-key li { display: flex; gap: 9px; align-items: flex-start; }
+
+/* 画框外的标注：字和引线都在同一层 SVG 里，随画一起缩放（位置是 src/ui/paint/callouts.js 排的）。
+   页面上有两份，字号不同、各排各的：sm（字 12.5）给宽的画用，lg（字 15.5）给中等宽度的画用——
+   画只有七八百像素宽时，小字那份缩下来不到 10 像素。按 .plate-main 的宽度挑一份显示（见下面的容器查询） */
+.scroll-tips { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.scroll-tips.lg { display: none; }
+.scroll-tips text { font-family: var(--sans); font-size: 12.5px; fill: var(--ink-soft); }
+.scroll-tips.lg text { font-size: 15.5px; }
+.scroll-tips .term { fill: var(--ink); font-weight: 700; }
+.scroll-tips .lead { fill: none; stroke: var(--ink); stroke-width: 1; }
+.scroll-tips .ring { fill: none; stroke: var(--ink); stroke-width: 1.1; }
+.scroll-tips .halo { fill: none; stroke: #fbf8f1; stroke-width: 3.2; stroke-opacity: 0.5; }
+.scroll-tips .tip { transition: opacity 0.25s; }
+/* 画下面的图例：标注显示着的时候，只显示那一档里摆不下的几条（drop-sm / drop-lg）和从来不进标注的几条（always）；
+   画窄到标注看不清时，标注收起来，整份图例都显示 */
+.handscroll figcaption { margin: 0; }
+.scroll-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 6px 26px; font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+.scroll-key li { display: none; gap: 9px; align-items: flex-start; }
+.scroll-key li.always, .scroll-key li.drop-sm { display: flex; }
 .scroll-key svg { flex: none; margin-top: 3px; }
-.scroll-key b { color: var(--ink); font-weight: 600; }
+.scroll-key b { color: var(--ink); font-weight: 700; }
+/* 中等宽度（1280 宽的窗口里，画大约 790 像素宽）：换成大字的那份标注，图例跟着换成那一档摆不下的几条 */
+@container (width < 940px) {
+  .scroll-tips.sm { display: none; }
+  .scroll-tips.lg { display: block; }
+  .scroll-key li.drop-sm { display: none; }
+  .scroll-key li.drop-lg { display: flex; }
+}
+/* 同一档里，画里的小字（刻度、月份、“跑力”“配速”、山顶上的读数、雾里的字）也放大 1.2 倍；
+   callouts.js 排大字那份标注时，是按放大以后的字让路的（CALLOUT_SIZES.lg.ink） */
+@container (600px <= width < 940px) {
+  .scroll-ink .rule text { font-size: 14px; }
+  .scroll-ink .rule .unit { font-size: 13px; }
+  .scroll-ink .marktext { font-size: 15px; }
+  .scroll-ink .fogtext { font-size: 14px; }
+}
+/* 窄到大字也看不清：两份标注都收起来，留白不要了，图例整份显示。
+   页面是两栏的时候到不了这么窄（见最下面变单栏的断点），所以答案栏顶上的色线总能对着画框上沿 */
+@container (width < 600px) {
+  .tipwrap { padding: 0; }
+  .scroll-tips.sm, .scroll-tips.lg { display: none; }
+  .scroll-key { margin-top: 8px; }
+  .scroll-key li, .scroll-key li.drop-sm { display: flex; }
+}
+
+/* 答案栏。顶上的色线对着画框的上沿：画框上沿离图版顶 = 画宽 ×（留白 62 + 画框到画面顶 10）/ 1040，
+   画宽 = 图版宽 − 答案栏 286 − 栏距 38（100cqw 是图版 .plate 的宽度）。不认 cqw 的旧浏览器用前面那个固定的数 */
+.answer { align-self: start; position: sticky; top: calc(var(--bandh) + 14px); margin-top: 62px; margin-top: calc((100cqw - 324px) * 0.0692); border-top: 3px solid var(--role, var(--glass)); padding-top: 9px; }
+.answer .when { display: flex; align-items: baseline; gap: 10px; }
+.answer .when b { font-size: 16px; font-weight: 800; letter-spacing: 0.14em; color: var(--role-ink, var(--ink)); }
+.answer .when span { font-family: var(--num); font-size: 12.5px; color: var(--ink-soft); }
+.answer .steps { margin-left: auto; display: flex; gap: 4px; align-self: center; }
+.answer .step { width: 26px; height: 23px; padding: 0; font-size: 10.5px; letter-spacing: 0; }
+.answer .links { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; }
+.answer .lead { margin-top: 18px; }
+.answer .lead .k { display: block; font-size: 15px; font-weight: 800; letter-spacing: 0.14em; margin-bottom: 8px; }
+.answer .lead .r { display: block; margin-top: 9px; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.answer .others { margin: 16px 0 0; border-top: 1px solid var(--ink); }
+.answer .others div { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--rule); padding: 4px 0 2px; }
+.answer .others dt { font-size: 13.5px; font-weight: 700; letter-spacing: 0.1em; }
+.answer .others dd { margin: 0; font-family: var(--num); font-size: 31px; line-height: 1.15; font-stretch: 88%; font-variant-numeric: tabular-nums; }
+.answer .others .theory dd { color: var(--ink-soft); }
+.answer sup { font-size: 13px; }
+.answer p { margin: 9px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); }
+.answer p b { color: var(--ink); }
+.answer .delta { font-size: 14px; color: var(--ink); margin-top: 12px; }
+.answer .delta b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.answer .delta small { display: block; }
+.answer .warn { color: var(--ink); border-left: 3px solid var(--ochre); padding-left: 9px; }
+.answer .hint { color: var(--ink-faint); border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 12px; }
+/* 大数字：一小块 SVG，宽度是钉死的（见 src/ui/type.js），高度在这里给 */
+.bignum { display: block; height: 86px; width: auto; max-width: 100%; overflow: visible; }
+.bignum text { font-family: var(--num); font-size: 100px; font-weight: 600; font-stretch: 82%; fill: currentColor; }
 
 /* ── 首页 ───────────────────────────────────────────────────────── */
 
-/* 和报告是同一页纸、同一个位置：读入以后画就在原地画出来 */
-.landing { max-width: 1090px; margin: 30px auto 80px; padding: 30px 48px 46px; }
 /* 空画布：整块都能点、能拖文件上来。邀请的那几行字叠在画框正中 */
 .handscroll.blank .scroll-stage { cursor: pointer; }
 .invite {
@@ -190,142 +285,170 @@ input:focus, select:focus, button:focus-visible { outline: 1px dotted var(--sage
   text-align: center; padding: 0 24px;
 }
 .invite p { margin: 0; }
-.invite .ask { font-size: 21px; letter-spacing: 0.16em; color: var(--ink); }
+.invite .ask { font-size: 22px; font-weight: 800; letter-spacing: 0.12em; color: var(--ink); }
 .invite .hint { font-size: 13px; color: var(--ink-soft); max-width: 34em; }
 .invite button { background: rgba(251, 248, 241, 0.6); }
-.invite button:hover { background: var(--leaf); }
+.invite button:hover { background: var(--ink); }
 .invite .progress { width: min(360px, 70%); }
-.handscroll.blank figcaption { margin-top: 12px; text-align: center; font-size: 13px; color: var(--ink-soft); }
+/* 选错了文件：报错写在那句“拖到这里”的上面，垫一块纸色，压在画布上也读得清 */
+.invite .error { max-width: 36em; font-size: 14px; line-height: 1.55; padding: 5px 12px; background: rgba(251, 248, 241, 0.78); }
+.dropping .invite .ask { color: var(--leaf); }
+.answer.howto { position: static; border-top-color: var(--ink); }
+.answer.howto:empty { border: none; }
+.howto > p { margin-top: 12px; }
+.landing section.about { margin-top: 10px; padding-top: 14px; border-top: 3px solid var(--ink); }
 
-.progress { height: 2px; background: var(--rule-faint); overflow: hidden; }
-.progress div { height: 100%; background: var(--leaf); transition: width 0.3s; }
-.error { color: var(--madder); text-align: center; }
-.landing .error { margin: 14px 0 0; }
-.note {
-  background: #fbf5e5; border-left: 2px solid var(--ochre); padding: 8px 14px; color: var(--ink-soft);
-}
+.progress { height: 3px; background: var(--rule); overflow: hidden; }
+.progress div { height: 100%; background: var(--ink); transition: width 0.3s; }
+.error { color: var(--madder); font-weight: 700; }
+.note { background: #fbf5e5; border-left: 3px solid var(--ochre); padding: 8px 14px; color: var(--ink-soft); }
 
-/* ── 顶栏 ───────────────────────────────────────────────────────── */
+/* ── 可以展开、合上的标题 ───────────────────────────────────────── */
 
-header.top {
-  position: sticky; top: 0; z-index: 3;
-  display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center;
-  padding: 12px 26px;
-  background: rgba(251, 248, 241, 0.95);
-  backdrop-filter: blur(6px);
-  border-bottom: 1px solid var(--rule);
-  box-shadow: 0 4px 0 -3px var(--rule-faint);
-}
-header.top h1 { font-size: 17px; letter-spacing: 0.18em; }
-.settings { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--ink-soft); margin: 4px 0 12px; }
-/* 顶栏里的游标：往前、往后挪一周 */
-header.top > button.secondary { margin-left: auto; }
-.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
-.stepper .step { padding: 2px 9px; font-size: 12px; letter-spacing: 0; }
-.stepper .step:disabled { opacity: 0.3; cursor: default; }
-.stepper .step:disabled:hover { background: transparent; color: var(--leaf); }
-.stepper .when { font-weight: 600; letter-spacing: 0.08em; min-width: 9.5em; text-align: center; }
-.stepper .when small { margin-left: 8px; font-weight: 400; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
-.stepper .versus { margin-left: 8px; color: var(--ink-soft); }
-/* 可以展开、合上的标题 */
 button.fold {
-  display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--rule); border-radius: 0;
-  padding: 12px 2px; font-size: 14px; letter-spacing: 0.08em; color: var(--ink-soft); background: none;
+  display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--rule);
+  padding: 10px 2px; font-size: 13px; letter-spacing: 0.06em; color: var(--ink-soft); background: none;
 }
 button.fold:hover { background: none; color: var(--ink); }
-button.fold .tri { display: inline-block; width: 1.3em; color: var(--sage); }
-.strips { margin: 0 0 6px; }
+button.fold .tri { display: inline-block; width: 1.3em; color: var(--ink); }
+.strips { margin: 14px 0 0; }
 .strips.open .chart-wrap { margin: 4px 0 14px; }
-.back { margin-top: 34px; }
-.back > .muted { margin: 0 0 0 1.5em; }
-/* 这一刻的三句白话 */
-.plain { list-style: none; margin: 6px 0 18px; padding: 0; font-size: 16.5px; line-height: 1.75; }
-.plain li { margin: 2px 0; }
-.plain li + li { font-size: 14.5px; color: var(--ink-soft); }
-.plain b { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
-.plain small { font-size: 12.5px; }
-.settings label { letter-spacing: 0.04em; }
 
-/* ── 报告 ───────────────────────────────────────────────────────── */
+/* ── 往下：一行只回答一个问题。左栏是问题和答案，右栏是凭据 ─────── */
 
-.report { max-width: 1090px; margin: 30px auto 80px; padding: 30px 48px 70px; counter-reset: chapter; }
-.report section { padding: 38px 0 28px; border-top: 1px solid var(--rule); }
-.report section:first-of-type { border-top: none; padding-top: 4px; }
-.report section > h2 { display: flex; align-items: baseline; gap: 11px; }
-.report section > h2::before {
-  counter-increment: chapter;
-  content: counter(chapter, cjk-ideographic);
-  flex: none;
-  font-size: 10.5px; letter-spacing: 0; font-weight: 400; color: var(--ink-faint);
-  border: 1px solid var(--rule); border-radius: 50%;
-  width: 19px; height: 19px; line-height: 17px; text-align: center;
-  transform: translateY(-1px);
-}
-.report section > h2::after {
-  content: ''; order: 1; flex: 1 1 auto; min-width: 16px; border-top: 1px solid var(--rule-faint);
-  transform: translateY(-5px);
-}
-
+.row { display: grid; grid-template-columns: 318px minmax(0, 1fr); column-gap: 50px; border-top: 3px solid var(--ink); padding: 12px 0 56px; scroll-margin-top: var(--bandh); }
+.row .no { font-family: var(--num); font-size: 13px; letter-spacing: 0.18em; color: var(--ink-soft); }
+.row .left, .row .right { min-width: 0; }
+.row .big { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px 10px; }
+.row .big .bignum { height: 68px; }
+.row .big small { font-size: 14.5px; font-weight: 800; letter-spacing: 0.1em; color: var(--ink); padding-bottom: 1px; }
+.row .say { font-size: 14.5px; font-weight: 600; margin: 12px 0 0; }
+.row .side { font-size: 12.5px; line-height: 1.65; color: var(--ink-soft); border-top: 1px solid var(--rule); padding-top: 10px; margin-top: 18px; }
+.row .side b { color: var(--ink); }
+.row .side p { margin: 0 0 7px; }
+.cap { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-soft); }
 .muted { color: var(--ink-soft); font-size: 13px; }
 .faint { color: var(--ink-faint); }
 
-/* 概览：不用卡片，用竖细线分栏 */
-.cards, .layers {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(172px, 1fr)); gap: 6px 0; margin: 6px 0 16px;
-}
-.card, .layers > div {
-  display: flex; flex-direction: column; padding: 4px 18px;
-  border-left: 1px solid var(--rule-faint);
-}
-.card:first-child, .layers > div:first-child { border-left: none; padding-left: 0; }
-.card b, .layers b {
-  font-size: 26px; font-weight: 400; line-height: 1.34;
-  font-variant-numeric: tabular-nums; letter-spacing: 0.01em;
-}
-.card span, .layers span { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }
+/* 多一列对照时给表留足空间；换字体或窗口很小时只横移这一张表。 */
+.time-scroll { max-width: 100%; overflow-x: auto; }
+@media (min-width: 1101px) { #q1:has(td.o) { grid-template-columns: minmax(378px, 29%) minmax(0, 1fr); } }
+/* 各距离的成绩：一张排成字的表 */
+table.times { font-size: 13.5px; border-top: 1px solid var(--ink); }
+table.times thead th { padding: 4px 0 2px 10px; text-align: right; font-size: 12px; border-bottom: 1px solid var(--rule); }
+table.times tbody th { font-weight: 700; letter-spacing: 0.06em; padding: 3px 0; white-space: nowrap; }
+table.times td { padding: 3px 0 3px 10px; text-align: right; font-family: var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.times td.t { font-size: 28px; line-height: 1.2; font-stretch: 88%; }
+table.times td.o { font-size: 17px; color: var(--ink-soft); }
+table.times td.pp { font-size: 14px; }
+table.times td.pp i { font-style: normal; font-size: 11px; color: var(--ink-faint); }
+table.times td.rg { font-size: 12px; color: var(--ink-soft); }
+table.times tr.theory td.t { color: var(--ink-soft); }
+table.times tr.main th, table.times tr.main td.t { color: var(--role-ink, var(--ink)); }
+table.times tr.main th { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* 一排数 */
+.cells { display: grid; grid-template-columns: 1.25fr repeat(4, 1fr); gap: 10px 22px; margin-top: 8px; }
+.cells > div { border-top: 1px solid var(--ink); padding-top: 6px; }
+.cells > div.lead { border-top-width: 3px; }
+.cells b { display: block; font-family: var(--num); font-size: 30px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cells .lead b { font-size: 44px; line-height: 1; }
+.cells b i { font-style: normal; font-size: 15px; }
+.cells span { font-size: 12.5px; line-height: 1.45; display: block; }
+.cells small { font-size: 12px; }
+
+/* 各心率的配速：一条色带，一个心率一格 */
+.hrband { display: flex; gap: 3px; margin: 4px 0 6px; }
+.hrband div { flex: 1; min-width: 0; height: 84px; padding: 7px 8px 9px; display: flex; flex-direction: column; justify-content: space-between; background: var(--c); color: #fff; }
+.hrband .h { font-family: var(--num); font-size: 12.5px; letter-spacing: 0.06em; }
+.hrband .p { font-family: var(--num); font-size: 25px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hrband .x { background: repeating-linear-gradient(135deg, var(--c) 0 2px, transparent 2px 8px); box-shadow: inset 0 0 0 1.5px var(--c); color: var(--ink); }
+.hrband .x span { align-self: flex-start; background: var(--paper); padding: 1px 4px; margin: -1px -4px; }
+.hrband .x .p { font-weight: 400; color: var(--ink-soft); }
+.hrband .none { background: none; box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink-faint); }
+.who { font-size: 13.5px; font-weight: 800; letter-spacing: 0.08em; margin: 10px 0 2px; }
+.who small { margin-left: 10px; font-weight: 400; letter-spacing: 0.02em; }
+.hrdiff { display: flex; gap: 3px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.hrdiff div { flex: 1; min-width: 0; padding: 2px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+
+/* 提速里步频和步幅各占多少：一根按比例分开的色条 */
+.prop { display: flex; height: 24px; gap: 0; margin-top: 16px; }
+.prop .c { background: var(--ochre); }
+.prop .s { background: var(--leaf); color: #fff; display: flex; align-items: center; padding: 0; font-weight: 700; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; }
+.proplab { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; font-size: 12.5px; margin-top: 4px; }
+.proplab span { color: #8a6200; font-weight: 700; }
+.proplab em { font-style: normal; color: var(--ink-soft); }
+
+/* 回测：每一次的误差是一根从中线往左或往右伸的色条 */
+.bt { margin: 6px 0 0; }
+.btrow { display: grid; grid-template-columns: 150px 190px minmax(0, 1fr) 64px; column-gap: 14px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--rule-faint); font-size: 13px; }
+.btrow .lab b { display: inline-block; min-width: 4em; }
+.btrow .act { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.btrow .track { position: relative; height: 20px; background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 1px 100% no-repeat; }
+.btrow .track i { position: absolute; top: 2px; bottom: 2px; }
+.btrow .track i.near { background: var(--leaf); }
+.btrow .track i.far { background: var(--madder); }
+.btrow .val { text-align: right; font-family: var(--num); font-size: 15px; font-variant-numeric: tabular-nums; }
+.btrow.axis { border-bottom: none; color: var(--ink-soft); font-size: 12px; padding-top: 3px; }
+.btrow.axis .track { background: none; height: 16px; }
+.btrow.axis em { position: absolute; top: 0; font-style: normal; }
+.btrow.axis em.l { left: 0; }
+.btrow.axis em.r { right: 0; }
+.btrow.axis em.c { left: 50%; transform: translateX(-50%); }
+.btrow.axis .val { font-size: 12px; }
+
+/* 四扇门：点开，里面的东西排在这一行的底下。四扇门都从顶上排起（按钮默认把内容竖着居中，小字行数不一样时标题就高低不齐） */
+.doors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 22px; margin-top: 26px; align-items: start; }
+button.door { text-align: left; border: none; border-top: 2px solid var(--ink); padding: 8px 0 4px; letter-spacing: 0; background: none; color: var(--ink); }
+button.door:hover { background: none; color: var(--ink); border-top-color: var(--madder); }
+button.door b { display: block; font-size: 14px; letter-spacing: 0.06em; }
+button.door b::after { content: ' ＋'; color: var(--ink-faint); font-weight: 400; }
+button.door[aria-expanded='true'] { border-top-width: 5px; padding-top: 5px; }
+button.door[aria-expanded='true'] b::after { content: ' －'; }
+button.door span { font-size: 12.5px; color: var(--ink-soft); }
+.panels { grid-column: 1 / -1; margin-top: 30px; }
+.panel { border-top: 1px solid var(--ink); padding: 4px 0 22px; }
+.settings { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--ink-soft); margin: 8px 0 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(172px, 1fr)); gap: 10px 22px; margin: 6px 0 12px; }
+.card { border-top: 1px solid var(--ink); padding-top: 6px; }
+.card b { display: block; font-family: var(--num); font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.card span { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }
 
 /* ── 表 ─────────────────────────────────────────────────────────── */
 
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 th, td { padding: 6px 10px; border-bottom: 1px solid var(--rule-faint); text-align: left; vertical-align: baseline; }
-thead th {
-  font-weight: 500; font-size: 12.5px; letter-spacing: 0.08em; color: var(--ink-soft);
-  border-bottom: 1px solid var(--rule);
-}
+thead th { font-weight: 700; font-size: 12.5px; letter-spacing: 0.06em; color: var(--ink-soft); border-bottom: 1px solid var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-td.big { font-size: 17px; letter-spacing: 0.02em; }
-td.bad { color: var(--madder); }
-tr.caveat td.big { color: var(--ink-faint); }
-small.warn { color: var(--ochre); }
-table.pred { margin: 16px 0 8px; }
+/* 右对齐的表头不留字距：字距加在每个字的后面，最后一个字后面多出的那一点会让表头比下面的数往左缩 */
+thead th.num { letter-spacing: 0; }
+.grid-table { margin-top: 8px; }
 .grid-table th, .grid-table td { text-align: center; }
-.grid-table thead th { border-bottom: none; }
-.grid-table thead th > small { font-size: 11.5px; letter-spacing: 0.02em; }
-.grid-table tbody th { font-weight: 400; color: var(--ink-soft); text-align: left; }
+.grid-table tbody th { font-weight: 700; text-align: left; }
 .grid-table tr.sep th, .grid-table tr.sep td { border-top: 1px solid var(--rule); }
-table.pb th { font-weight: 500; letter-spacing: 0.06em; width: 5.5em; }
+table.pb th { font-weight: 700; letter-spacing: 0.06em; width: 5.5em; white-space: nowrap; }
 table.pb td { line-height: 2.1; }
-.effort { display: inline-block; margin-right: 20px; }
-.effort b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.chip {
-  border: 1px solid var(--rule); border-radius: 2px; padding: 1px 7px; font-size: 12.5px;
-  display: inline-block; margin: 2px 4px 2px 0; background: var(--panel);
-}
+/* 一个距离后面的几个成绩排成列：每个成绩占一格，格子上下对齐；一格里日期、成绩的宽度是固定的，后面的小字也就对齐了 */
+.efforts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); column-gap: 20px; }
+.effort { display: block; font-variant-numeric: tabular-nums; }
+.effort b { display: inline-block; min-width: 3.9em; font-weight: 700; }
+/* 数字和它的单位、括号里的几个字，不从中间断开 */
+.nb { white-space: nowrap; display: inline !important; }
+.chip { border: 1px solid var(--rule); padding: 1px 7px; font-size: 12.5px; display: inline-block; margin: 2px 4px 2px 0; background: var(--panel); }
 .scroll { max-height: 540px; overflow: auto; }
 .scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .scroll::-webkit-scrollbar-thumb { background: var(--rule); }
 .scroll::-webkit-scrollbar-track { background: transparent; }
 tr.clickable { cursor: pointer; }
-tr.clickable:hover { background: rgba(47, 93, 80, 0.05); }
-tr.active { background: rgba(47, 93, 80, 0.1); }
+tr.clickable:hover { background: rgba(43, 40, 35, 0.05); }
+tr.active { background: rgba(43, 40, 35, 0.1); }
 
 /* ── 图表 ───────────────────────────────────────────────────────── */
-/* 数据是页面上颜色最浓的东西：线底下垫一道洇开的淡彩色带，点是一滴颜料、边上积一道深色。
-   装饰画的颜色不动，靠数据自己的颜色把它们压住。 */
+/* 数据是页面上颜色最浓的东西：线底下垫一道洇开的淡彩色带，点是一滴颜料、边上积一道深色。 */
 
 svg.chart { display: block; margin: 6px 0 10px; overflow: visible; }
-svg.chart text { font-family: var(--serif); }
-.chart-wrap { position: relative; margin: 18px 0; }
+svg.chart text { font-family: var(--sans); }
+figure.chart-wrap { position: relative; margin: 8px 0; }
 .chart-wrap .legend, .legend-row {
   display: flex; flex-wrap: wrap; gap: 3px 20px; font-size: 12.5px; color: var(--ink-soft); letter-spacing: 0.03em;
   padding-bottom: 5px; margin-bottom: 3px;
@@ -361,8 +484,8 @@ svg.chart .value {
   paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round;
 }
 svg.chart .value.loose { fill: var(--ink-faint); }
-/* 落脚点图：脚印是盖上去的颜料，底线上的短竖线是准确的落脚位置 */
-svg.strides .rowname { font-size: 13px; font-weight: 600; letter-spacing: 0.05em; }
+/* 脚印图：脚印是盖上去的颜料，底线上的短竖线是准确的落脚位置 */
+svg.strides .rowname { font-size: 13px; font-weight: 700; letter-spacing: 0.05em; }
 svg.strides .rowfacts { font-size: 12px; fill: var(--ink-soft); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
 svg.strides .ground { stroke: var(--ink-soft); stroke-width: 1; }
 svg.strides .flag { stroke-width: 1.2; stroke-dasharray: 4 3; }
@@ -371,67 +494,105 @@ svg.strides .foot { stroke-width: 1.6; }
 svg.strides .dim { fill: none; stroke-width: 0.9; }
 svg.strides .print { stroke-width: 1.4; stroke-linejoin: round; }
 
-.trio .chart-wrap, .duo .chart-wrap { margin: 6px 0; }
-.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 24px; }
-.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 10px 28px; }
-.facts { margin: 8px 0; padding-left: 6px; list-style: none; }
-.facts li { margin: 4px 0; padding-left: 20px; position: relative; }
-.facts li::before {
-  content: '◆'; position: absolute; left: 0; top: 0; font-size: 8px; color: var(--sage); line-height: 3.2;
-}
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 0 30px; }
+.duo .chart-wrap { margin: 6px 0; }
 
-.detail {
-  border: 1px solid var(--rule); background: var(--panel);
-  padding: 14px 20px; margin: 14px 0;
-  box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--rule-faint);
-}
+.detail { border: 1px solid var(--ink); background: var(--panel); padding: 12px 20px; margin: 14px 0; }
 
 details summary { cursor: pointer; list-style: revert; color: var(--ink-soft); }
-details summary h2 { display: inline; color: var(--ink); }
+details summary h2 { display: inline; font-size: 15px; letter-spacing: 0.06em; color: var(--ink); }
 details[open] summary { margin-bottom: 8px; }
-details p, details li { color: var(--ink-soft); }
+details p, details li { color: var(--ink-soft); max-width: 62em; }
 .refs { font-size: 12.5px; color: var(--ink-soft); padding-left: 20px; }
 .refs li { margin: 3px 0; }
-.landing section.about { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--rule); }
+
+/* ── 怎么导出跑步记录：先挑是哪一家的，下面是那一家的办法 ───────── */
+
+.guide { margin-top: 12px; }
+.brands { display: flex; flex-wrap: wrap; gap: 6px; }
+.brands button { padding: 2px 10px; font-size: 13px; letter-spacing: 0.04em; color: var(--ink); border-color: var(--rule); }
+.brands button:hover { background: var(--paper-deep); color: var(--ink); border-color: var(--ink); }
+.brands button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.guide h4 { display: flex; align-items: center; gap: 9px; margin: 16px 0 0; font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: var(--ink); }
+.guide .tag { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; padding: 0 7px; line-height: 19px; border: 1px solid currentColor; }
+.guide .tag.yes { color: var(--leaf); }
+.guide .tag.part { color: #8a6400; }
+.guide .tag.no { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.guide .gnote.ask { border-left: 3px solid var(--ochre); padding-left: 9px; color: var(--ink); }
+.guide ol { list-style: none; counter-reset: step; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--ink); }
+.guide li { counter-increment: step; position: relative; padding: 8px 0 9px 34px; border-bottom: 1px solid var(--rule); font-size: 13px; line-height: 1.6; color: var(--ink); }
+.guide li::before { content: counter(step); position: absolute; left: 2px; top: 5px; font-family: var(--num); font-size: 26px; line-height: 1; font-weight: 600; color: var(--ink); }
+.guide li b { font-weight: 700; }
+.guide .gnote { margin: 9px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-soft); }
+.guide .gnote b { color: var(--ink); }
+/* 报告页顶上摊开的那一份：“收起”紧挨着标题；地方宽，“一次全导出来”和“只导几条”并排成两栏 */
+.guide-panel { margin: 18px 0 4px; padding: 12px 0 16px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--rule); }
+.guide-panel h3 { display: inline-block; margin: 0 14px 0 0; font-size: 16px; font-weight: 800; letter-spacing: 0.14em; color: var(--ink); }
+.guide-panel .gcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 38px; align-items: start; }
+.guide-panel .gnote { max-width: 62em; }
 
 /* ── 动画：只在用户没有要求“减少动态效果”时启用 ─────────────────── */
 
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-
   /* 首页进场：画布先在，邀请的字随后浮上来 */
   .enter .invite { animation: rise 0.9s 0.35s ease-out both; }
 }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
 
-/* ── 窄屏 ───────────────────────────────────────────────────────── */
+/* ── 窄屏：两栏并成一栏，拇指索引收起来 ─────────────────────────── */
 
+/* 变单栏的断点定在 1100：两栏的时候，报告页的画宽 = 窗口宽 − 页边和拇指索引 150 − 答案栏和栏距 324 − 滚动条（最多 17），
+   窗口 1101 宽时还有 610，画框外的标注（大字那份，画宽 600 起）一定显示着，答案栏顶上的色线才有画框上沿可对 */
+@media (max-width: 1100px) {
+  .plate { grid-template-columns: minmax(0, 1fr); }
+  .answer { position: static; margin-top: 18px; }
+  .answer .others { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 18px; }
+  .answer .others div { flex-direction: column; }
+  .row { grid-template-columns: minmax(0, 1fr); row-gap: 22px; }
+  .row h2 br { display: none; }
+}
 @media (max-width: 760px) {
-  body { font-size: 14.5px; }
-  .landing { margin: 10px 8px 60px; padding: 14px 16px 30px; }
-  .report { margin: 10px 8px 60px; padding: 14px 16px 50px; }
-  header.top { padding: 10px 16px; }
-  .card, .layers > div { padding: 4px 12px; }
-  .invite .ask { font-size: 16px; letter-spacing: 0.08em; }
+  :root { --thumb: 0px; }
+  .thumb { display: none; }
+  .band, .rep .band { padding: 6px 16px; }
+  .band .sub { display: none; }
+  .page, .rep .page { padding: 0 16px 70px; }
+  .cells { grid-template-columns: repeat(2, 1fr); }
+  .doors { grid-template-columns: repeat(2, 1fr); }
+  .guide-panel .gcols { grid-template-columns: minmax(0, 1fr); }
+  .btrow { grid-template-columns: 1fr 64px; row-gap: 2px; }
+  .btrow .act { grid-column: 1 / -1; grid-row: 2; }
+  .btrow .track { grid-column: 1 / -1; grid-row: 3; }
+  .btrow .val { grid-column: 2; grid-row: 1; }
+  .hrband { flex-wrap: wrap; }
+  .hrband div { flex: 1 0 22%; height: 66px; }
+  .band-scroll:has(.hrdiff) { overflow-x: auto; }
+  .band-scroll:has(.hrdiff) .band-sheet { min-width: 690px; }
+  .band-scroll:has(.hrdiff) .hrband { flex-wrap: nowrap; }
+  .band-scroll:has(.hrdiff) .hrband div { flex: 1; }
+  .band-scroll:has(.hrdiff)::before { content: '左右滑动，比较同一心率下的配速'; display: block; font-size: 12px; color: var(--ink-soft); }
+  .answer .others { column-gap: 8px; }
+  .answer .others dd { font-size: clamp(20px, 6.2vw, 28px); }
+  .invite .ask { font-size: 16px; letter-spacing: 0.06em; }
   .invite .hint { display: none; }
   th, td { padding: 5px 6px; }
-  table.pred, table.pb, table.acts { font-size: 12.5px; }
-  .grid-table { font-size: 12px; letter-spacing: 0; }
-  .grid-table small { display: none; }
   /* 宽图在窄屏上不硬缩（字会小到看不清），保持可读的大小，横向滑动着看 */
   .chart-wrap.wide { overflow-x: auto; }
   .chart-wrap.wide > svg.chart { min-width: 660px; }
 }
 
-/* ── 打印：去掉衬纸、影子和粘性栏 ───────────────────────────────── */
+/* ── 打印：去掉贴边的东西和纸纹 ─────────────────────────────────── */
 
 @media print {
   body { background: #fff; }
-  .landing, .report { box-shadow: none; background-image: none; max-width: none; margin: 0; padding: 0 8mm; }
   .scroll-stage::before { display: none; }
-  header.top { position: static; background: none; backdrop-filter: none; box-shadow: none; }
-  .report section { break-inside: avoid; }
-  .detail { box-shadow: none; }
-  details[open] summary { page-break-after: avoid; }
+  header.band { position: static; }
+  .thumb, .band .tools, .guide-panel { display: none; }
+  .rep .band, .rep .page { padding-right: 44px; }
+  .answer { position: static; }
+  .row { break-inside: avoid; }
   .scroll { max-height: none; overflow: visible; }
 }

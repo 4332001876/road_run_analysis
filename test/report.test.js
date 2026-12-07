@@ -62,6 +62,11 @@ test('报告：概况、对比时期、心率配速表、活动列表、单次�
   assert.ok(rep.pbs.find((b) => b.m === 5000));
   assert.equal(rep.activities.length, all.length);
   assert.equal(rep.activities.at(-1).ok, false);
+  // 活动列表带着文件格式和距离的来历（按坐标算的距离页面上可以标出来）
+  const tagged = buildReport([{ ...all[0], format: 'gpx', distSource: 'gps' }, { ...all.at(-1), format: 'tcx' }], res).activities;
+  assert.deepEqual([tagged[0].format, tagged[0].distSource], ['gpx', 'gps']);
+  assert.deepEqual([tagged[1].ok, tagged[1].format], [false, 'tcx']);
+  assert.deepEqual([rep.activities[0].format, rep.activities[0].distSource], ['', 'device'], '没标的按手表距离算');
   const road = res.roads[10];
   const d = runDetail(res, road);
   let se = 0;

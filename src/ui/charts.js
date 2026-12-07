@@ -193,8 +193,9 @@ export function lineChart(o) {
   parts.push(`<line class="baseline" x1="${M.left}" x2="${M.left + iw}" y1="${M.top + ih}" y2="${M.top + ih}"/>`);
   parts.push('</g><g class="axis">');
   for (const t of yt) if (t.v >= Math.min(o.y.min, o.y.max) && t.v <= Math.max(o.y.min, o.y.max)) parts.push(`<text x="${M.left - 8}" y="${r1(ys(t.v) + 4)}" text-anchor="end">${esc(t.label)}</text>`);
-  // 横轴的刻度字挤在一起时隔一个跳一个，宁可少标也不叠（刻度可能是从右往左给的，先按位置排好）
-  let free = -Infinity;
+  // 横轴的刻度字挤在一起时隔一个跳一个，宁可少标也不叠（刻度可能是从右往左给的，先按位置排好）。
+  // 横轴有名字时，名字写在左下角（紧挨着图框左端的外面）：离左端太近的刻度字会和它粘在一起，不标
+  let free = o.x.label ? M.left + 4 : -Infinity;
   for (const t of xt.filter((t) => t.v >= o.x.min && t.v <= o.x.max).sort((a, b) => a.v - b.v)) {
     const half = textW(t.label) / 2 + 3;
     const cx = xs(t.v);

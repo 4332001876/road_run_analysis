@@ -117,6 +117,60 @@ export function toTcx(sim, { startMs = Date.UTC(2025, 0, 1, 12), lat0 = 30, lon0
   return lines.join('\n');
 }
 
+/**
+ * 把同一份模拟结果写成 GPX 文本，坐标和 toTcx 完全一样（一路向北），好让同一次跑步走两种格式对比。
+ *   flavor   厂商字段的写法：
+ *            'gpxdata'  高驰（ClueTrust）：<gpxdata:hr> <gpxdata:cadence> <gpxdata:distance> <gpxdata:speed>
+ *            'gpxtpx'   佳明 TrackPointExtension：<gpxtpx:TrackPointExtension><gpxtpx:hr> <gpxtpx:cad>
+ *            'plain'    不带前缀的 <hr> <cad>
+ *            'gpx10'    GPX 1.0：字段直接写在 <trkpt> 下面，没有 <extensions>
+ *            'bare'     只有位置、海拔和时间（Strava 导出别人的轨迹就是这样）
+ *   distance 写不写手表距离，默认只有 'gpxdata' 写
+ *   type     <trk><type>，默认 'running'；传 null 不写
+ *   step     每隔几秒写一个点（佳明“智能记录”那样的稀疏文件）
+ *   keep(i)  返回 false 的秒不写（模拟停表：GPX 里停表就是没有点）
+ *   segments 在这些秒开始新的 <trkseg>
+ *   corrupt(i, fields) 写出前改掉某个点的字段
+ */
+export function toGpx(sim, { startMs = Date.UTC(2025, 0, 1, 12), lat0 = 30, lon0 = 120, flavor = 'gpxdata', distance = flavor === 'gpxdata', type = 'running', step = 1, keep = null, segments = [], corrupt = null, name = '晨跑' } = {}) {
+  const v10 = flavor === 'gpx10';
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>'];
+  if (v10) lines.push('<gpx version="1.0" creator="Old Logger" xmlns="http://www.topografix.com/GPX/1/0">', ` <time>${iso(startMs)}</time>`);
+  else {
+    lines.push(
+      '<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxdata="http://www.cluetrust.com/XML/GPXDATA/1/0" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" creator="COROS Wearables" version="1.1">',
+      ` <metadata><time>${iso(startMs)}</time></metadata>`,
+    );
+  }
+  lines.push(' <trk>', `  <name>${name}</name>`);
+  if (type !== null) lines.push(`  <type>${type}</type>`);
+  lines.push('  <trkseg>');
+  for (let i = 0; i < sim.n; i += step) {
+    if (keep && !keep(i)) continue;
+    if (segments.includes(i)) lines.push('  </trkseg>', '  <trkseg>');
+    const f = {
+      time: iso(startMs + i * 1000),
+      lat: (lat0 + sim.dist[i] / 111000).toFixed(7),
+      lon: lon0.toFixed(7),
+      alt: '50',
+      dist: sim.dist[i].toFixed(2),
+      hr: String(Math.round(sim.hr[i])),
+      cad: '88',
+      speed: sim.v[i].toFixed(3),
+    };
+    if (corrupt) corrupt(i, f);
+    const d = distance ? `<gpxdata:distance>${f.dist}</gpxdata:distance>` : '';
+    let ext = '';
+    if (flavor === 'gpxdata') ext = `<extensions><gpxdata:hr>${f.hr}</gpxdata:hr>${d}<gpxdata:cadence>${f.cad}</gpxdata:cadence><gpxdata:speed>${f.speed}</gpxdata:speed></extensions>`;
+    else if (flavor === 'gpxtpx') ext = `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${f.hr}</gpxtpx:hr><gpxtpx:cad>${f.cad}</gpxtpx:cad></gpxtpx:TrackPointExtension>${d}</extensions>`;
+    else if (flavor === 'plain') ext = `<extensions><hr>${f.hr}</hr><cad>${f.cad}</cad>${d}</extensions>`;
+    else if (v10) ext = `<speed>${f.speed}</speed><hr>${f.hr}</hr><cad>${f.cad}</cad>`;
+    lines.push(`   <trkpt lat="${f.lat}" lon="${f.lon}"><ele>${f.alt}</ele><time>${f.time}</time>${ext}</trkpt>`);
+  }
+  lines.push('  </trkseg>', ' </trk>', '</gpx>');
+  return lines.join('\n');
+}
+
 /** 常用训练计划 */
 export const plans = {
   easy: (min = 50, v = 2.9) => [{ v, s: min * 60 }],

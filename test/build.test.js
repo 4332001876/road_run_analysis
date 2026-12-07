@@ -56,13 +56,15 @@ test('产物冒烟：不开浏览器，把打包后的脚本跑起来，喂一�
   vm.runInNewContext(built.js, ctx);
   const app = page.window.__roadrun;
   assert.ok(app, '脚本应当把应用挂到 window.__roadrun');
-  assert.match(page.root.innerHTML, /把手表导出的文件拖到这里/);
+  // 首页：一张能点的空画布，上面有一句请人把文件拖上来的话（认结构，不认整句）
+  assert.match(page.root.innerHTML, /class="scroll-stage" data-act="pick"/);
+  assert.match(page.root.innerHTML, /class="invite"><p class="ask">[^<]*拖到这里/);
   const files = syntheticExport(6).map((f) => ({ name: f.name, data: Buffer.from(f.text) }));
   const zip = new File([makeZip(files)], 'export.zip');
   page.listeners.change({ target: { id: 'file-input', files: [zip] } });
   await until(() => app.state.phase === 'ready' || app.state.phase === 'error');
   assert.equal(app.state.phase, 'ready', app.state.error);
-  assert.match(page.root.innerHTML, /当前能力/);
+  assert.match(page.root.innerHTML, /VDOT 跑力/);
   assert.match(page.root.innerHTML, /<svg class="chart"/);
 });
 

@@ -103,7 +103,7 @@ export function abilityChart(data, { width: W = 960, height: H = 380, color = GL
   // 预测点和成绩
   for (const p of preds) {
     const cx = xs(p.m);
-    out.push(dotMark(cx, ys(sk(p.m, p.time)), 4, C, { hollow: !!p.caveat, title: `${p.label} 预测 ${duration(p.time)}（${duration(p.lo)} ~ ${duration(p.hi)}），${pace(p.m / p.time)}/km${p.caveat ? '。' + p.caveat : ''}` }));
+    out.push(dotMark(cx, ys(sk(p.m, p.time)), 4, C, { hollow: !!p.caveat, title: `${p.label} 预测 ${duration(p.time)}（参考范围 ${duration(p.lo)}–${duration(p.hi)}），${pace(p.m / p.time)}/km${p.caveat ? '。' + p.caveat : ''}` }));
     out.push(`<text class="value${p.caveat ? ' loose' : ''}" x="${r1(cx)}" y="${r1(ys(sk(p.m, p.lo)) - 7)}" text-anchor="middle">${duration(p.time)}</text>`);
   }
   out.push('</svg>');
@@ -111,11 +111,11 @@ export function abilityChart(data, { width: W = 960, height: H = 380, color = GL
   const key = (svg, text) => `<span>${svg}${text}</span>`;
   const mark = (inner) => `<svg width="18" height="16" aria-hidden="true">${inner}</svg>`;
   const legend = [
-    key(swatch(C), '预测配速；色带和竖线是预测区间，上面的数字是预测成绩'),
+    key(swatch(C), '预测配速；色带和竖线是参考范围，上面的数字是预测成绩'),
     key(mark(`<circle cx="9" cy="8" r="4.4" fill="${OCHRE}" stroke="${shade(OCHRE, 0.42)}"/>`), `近 ${weeks} 周训练里最快的一段`),
     key(mark(`<circle cx="9" cy="8" r="4.2" fill="none" stroke="${INK}" stroke-width="1.5"/>`), '更早的历史最快'),
     efforts.some((e) => e.recent && e.recent === e.best) ? key(mark(`<circle cx="9" cy="8" r="6.6" fill="none" stroke="${INK}" stroke-width="1"/><circle cx="9" cy="8" r="3.6" fill="${OCHRE}"/>`), '两者是同一段') : '',
-    firm < preds.length ? key(mark(`<circle cx="9" cy="8" r="4" fill="none" stroke="${C}" stroke-width="1.5"/>`), '跑量不够支撑的距离，只是理论值') : '',
+    firm < preds.length ? key(mark(`<circle cx="9" cy="8" r="4" fill="none" stroke="${C}" stroke-width="1.5"/>`), '周跑量撑不起的距离，只是理论值') : '',
   ].join('');
   return `<figure class="chart-wrap wide"><figcaption class="legend">${legend}</figcaption>${out.join('')}</figure>`;
 }

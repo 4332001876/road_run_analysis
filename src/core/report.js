@@ -2,7 +2,7 @@
 
 import { speedAtHr, supportedRange, simulateRun, runSegments } from './hrmodel.js';
 import { DISTANCES, EFFORT_DISTANCES } from './perf.js';
-import { backtest, localDay } from './analysis.js';
+import { backtest, localDay, hrCoverage } from './analysis.js';
 import { formReport, periodRange } from './form.js';
 
 const DAY = 86400e3;
@@ -101,11 +101,16 @@ export function abilityCurve(res, point) {
 export function activityRows(acts, tz) {
   const sorted = acts.slice().sort((x, y) => (x.ok && y.ok ? x.startMs - y.startMs : x.ok ? -1 : y.ok ? 1 : 0));
   return sorted.map((a) => {
-    if (!a.ok) return { id: a.id, file: a.file, ok: false, why: a.why };
+    if (!a.ok) return { id: a.id, file: a.file, format: a.format || '', ok: false, why: a.why };
     const s = a.summary;
+    // 心率齐不齐：路跑在 analyze 里已经算过，别的活动现算
+    const cover = a.hrCover || (a.rec && a.veq && a.hr ? hrCoverage(a) : null);
     return {
       id: a.id,
       file: a.file,
+      // 文件格式（'tcx' / 'gpx'）和距离的来历（'device' 手表累计，'gps' 按坐标算的，'none' 没有）
+      format: a.format || '',
+      distSource: a.distSource || 'device',
       ok: true,
       day: localDay(a.startMs, tz),
       time: new Date(a.startMs + tz * 60e3).toISOString().slice(11, 16),
@@ -115,7 +120,10 @@ export function activityRows(acts, tz) {
       km: s.distance / 1000,
       recS: s.recS,
       vRun: s.vRun,
+      // hrRun 是有读数的那些秒的中位数：hr 为 'partial' 时它只代表记到的那一截，'none' 时是 NaN
       hrRun: s.hrRun,
+      hr: cover ? cover.level : '',
+      hrFrac: cover ? cover.frac : NaN,
       up: s.up,
       decoupling: a.decoupling ? a.decoupling.pct : NaN,
       repairs: Object.values(a.repairs || {}).reduce((x, y) => x + y, 0),
@@ -156,21 +164,60 @@ export function overview(acts, res) {
   };
 }
 
-/** 单次路跑的检查图数据：实测心率、模型心率、等效速度，按秒。模型取这次跑步所在时期的。 */
+/**
+ * 心率够不够用：页面靠它决定哪些东西照常画、哪些要藏起来或者说明原因。res 是 analyze() 的结果。
+ *   level        'full' 路跑都带心率；'mixed' 有的带、有的不带或只带一截；'none' 一次带心率的都没有；'' 没有路跑
+ *   roads, full, partial, none   路跑总数，心率齐全 / 只有一部分 / 完全没有的各几次
+ *   fitted       进了心率模型的路跑次数
+ *   weeks        { total, ok, nohr, thin }  时间线上各种周的个数：给得出估计的、跑得够但心率不够的、跑得太少的
+ *   staleWeeks   最近连着几周给不出估计（0 就是最后一周有估计）；staleWhy 是原因：'nohr' / 'thin' / ''
+ *   hrMaxKnown   最大心率有没有数（一次带心率的路跑都没有、用户也没填时是 false）
+ *   can          { ability, hrPace, decoupling, flowerColor }  这份数据里还给得出的：能力和预测（山、林线、预测表）、
+ *                心率–配速曲线、有氧解耦、花的心率色。最佳段落、跑量、步频、活动列表不靠心率，一直都有
+ */
+export function hrStatus(res) {
+  const h = res.hr || { roads: res.roads.length, full: res.roads.length, partial: 0, none: 0, fitted: res.roads.length };
+  const tl = res.timeline;
+  const li = latestPoint(tl);
+  const count = (why) => tl.filter((p) => !p.ok && p.reason === why).length;
+  const last = tl[tl.length - 1];
+  return {
+    level: !h.roads ? '' : h.full === h.roads ? 'full' : h.full + h.partial === 0 ? 'none' : 'mixed',
+    ...h,
+    weeks: { total: tl.length, ok: tl.filter((p) => p.ok).length, nohr: count('nohr'), thin: count('thin') },
+    staleWeeks: tl.length - 1 - li,
+    staleWhy: last && !last.ok ? last.reason || 'thin' : '',
+    hrMaxKnown: Number.isFinite(res.hrMax),
+    can: {
+      ability: li >= 0,
+      hrPace: tl.some((p) => p.ok && p.model),
+      decoupling: res.roads.some((a) => a.decoupling),
+      flowerColor: h.full > 0 && Number.isFinite(res.hrMax),
+    },
+  };
+}
+
+/**
+ * 单次路跑的检查图数据：实测心率、模型心率、等效速度，按秒。模型取这次跑步所在时期的。
+ * hasHr 为假（这次跑步切不出带心率的片段）时没有模型线，u 是 NaN：页面不该画心率图，更不该写“当天偏移 0”。
+ * hrLevel / hrFrac 是这次跑步的心率覆盖（见 analysis.js 的 hrCoverage）。
+ */
 export function runDetail(res, act) {
   const point = res.timeline.find((p) => p.ok && p.endMs >= act.startMs + 1) || [...res.timeline].reverse().find((p) => p.ok);
   const n = act.n;
   const model = new Float32Array(n).fill(NaN);
   let u = NaN;
-  if (point && act.kind === 'road') {
-    const run = runSegments(act, act.id);
+  const run = act.kind === 'road' ? runSegments(act, act.id) : null;
+  const hasHr = !!(run && run.segs.length);
+  if (point && hasHr) {
     const sim = simulateRun(point.model, run);
     u = sim.u;
     run.segs.forEach((s, si) => {
       for (let k = 0; k < s.v.length; k++) model[s.start + k] = sim.hr[si][k];
     });
   }
-  return { n, hr: act.hr, veq: act.veq, v: act.v, alt: act.altS, cad: act.cad, cadScale: act.summary.cadScale, model, u, period: point ? point.day : '', tau: res.tau };
+  const cover = act.hrCover || (act.rec && act.veq ? hrCoverage(act) : { level: '', frac: NaN });
+  return { n, hr: act.hr, veq: act.veq, v: act.v, alt: act.altS, cad: act.cad, cadScale: act.summary.cadScale, model, u, period: point && hasHr ? point.day : '', tau: res.tau, hasHr, hrLevel: cover.level, hrFrac: cover.frac };
 }
 
 /** 步频部分：按选中的时期算，并给每次跑步补上本地日期。 */
@@ -213,6 +260,8 @@ export function buildReport(acts, res, { selected, at } = {}) {
   });
   return {
     overview: overview(acts, res),
+    // 心率够不够用（见 hrStatus）：没有心率、只有一部分、混着来的数据，页面照它来藏东西、写说明
+    hr: hrStatus(res),
     latestIndex: li,
     latest,
     distances: DISTANCES,
